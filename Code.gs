@@ -2829,6 +2829,99 @@ function saveAttendanceStaff(data) {
   }
 }
 
+var IR_SHEET_NAME_ = 'Incident Report';
+var IR_HEADERS_ = ['Timestamp', 'Date', 'Reported By', 'Reported Individual', 'Subject of the Incident', 'Details of the Incident', 'Employee ID', 'Policy', 'IR NO', 'OFFENSE', 'ACTION', 'FILED BY'];
+var IR_OFFENSES_ = ['1st', '2nd', '3rd', '4th'];
+
+function irSheet_(ss) {
+  var sheet = ss.getSheetByName(IR_SHEET_NAME_);
+  if (!sheet) {
+    sheet = ss.insertSheet(IR_SHEET_NAME_);
+    sheet.getRange(1, 1, 1, IR_HEADERS_.length).setValues([IR_HEADERS_]);
+    sheet.setFrozenRows(1);
+    return sheet;
+  }
+  for (var c = 9; c <= IR_HEADERS_.length; c++) {
+    if (!sheet.getRange(1, c).getValue()) sheet.getRange(1, c).setValue(IR_HEADERS_[c - 1]);
+  }
+  return sheet;
+}
+
+function irRead_(sheet) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var out = [];
+  sheet.getRange(2, 1, lastRow - 1, IR_HEADERS_.length).getValues().forEach(function(r) {
+    var irNo = r[8] ? r[8].toString() : '';
+    if (!irNo) return;
+    var s = function(v) { return v === null || v === undefined ? '' : v.toString(); };
+    out.push({
+      irNo: irNo,
+      date: formatDateKey_(r[1]),
+      reportedBy: s(r[2]),
+      employee: s(r[3]),
+      subject: s(r[4]),
+      details: s(r[5]),
+      policy: s(r[7]),
+      offense: s(r[9]),
+      action: s(r[10]),
+      prepared: r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd') : s(r[0])
+    });
+  });
+  return out;
+}
+
+// Incident reports name staff, so listing them needs the admin login too.
+function getAttendanceIRs(token) {
+  if (!cnTokenValid_(token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(IR_SHEET_NAME_);
+  if (!sheet) return { ok: true, items: [] };
+  var items = irRead_(sheet);
+  items.reverse();
+  return { ok: true, items: items.slice(0, 200) };
+}
+
+function saveAttendanceIR(data) {
+  data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var clean = function(v, max) { return (v === null || v === undefined ? '' : v).toString().trim().slice(0, max); };
+  var date = clean(data.date, 10);
+  if (isNaN(attDayNumber_(date))) return { ok: false, error: 'Choose the date of the incident' };
+  var subject = clean(data.subject, 200);
+  if (!subject) return { ok: false, error: 'Enter the subject of the incident' };
+  var policy = clean(data.policy, 300);
+  if (!policy) return { ok: false, error: 'Choose the policy' };
+  var details = clean(data.details, 5000);
+  if (!details) return { ok: false, error: 'Write the details of the incident' };
+  var offense = clean(data.offense, 5);
+  if (IR_OFFENSES_.indexOf(offense) === -1) return { ok: false, error: 'Choose the offense level' };
+  var action = clean(data.action, 300);
+  var reportedBy = clean(data.reportedBy, 100);
+  if (!reportedBy) return { ok: false, error: 'Enter who is reporting' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    var person = attReadStaff_(attStaffSheet_(ss)).filter(function(p) { return p.id === data.staffId; })[0];
+    if (!person) return { ok: false, error: 'Choose a name from the attendance list' };
+    var sheet = irSheet_(ss);
+    var prefix = 'IR-' + date.replace(/-/g, '') + '-';
+    var seq = 0;
+    irRead_(sheet).forEach(function(r) {
+      if (r.irNo.indexOf(prefix) === 0) seq = Math.max(seq, parseInt(r.irNo.slice(prefix.length), 10) || 0);
+    });
+    var irNo = prefix + ('00' + (seq + 1)).slice(-3);
+    var row = sheet.getLastRow() + 1;
+    var range = sheet.getRange(row, 1, 1, IR_HEADERS_.length);
+    range.setNumberFormats([['General', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']]);
+    range.setValues([[new Date(), date, reportedBy, person.name, subject, details, '', policy, irNo, offense, action, cnTokenUser_(data.token)]]);
+    return { ok: true, irNo: irNo, employee: person.name };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 var PPT_SHEET_NAME_ = 'PPT';
 var PPT_HEADERS_ = ['ID', 'TITLE', 'LINK', 'UPDATED', 'UPDATED BY'];
 var PPT_MAX_ITEMS_ = 500;

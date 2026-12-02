@@ -1187,6 +1187,35 @@
       color:#111827;
     }
 
+    .att-subtab{ display:none; }
+    .att-subtab.active{ display:block; }
+    .ir-wrap{ max-width:820px; margin:0 auto; }
+    .ir-policy{ margin-top:8px; padding:10px 12px; border:1px solid #dbe7ee; border-radius:10px; background:#f6fbfd; font-size:12.5px; color:#374151; line-height:1.45; }
+    .ir-policy strong{ color:#0e7490; }
+    .ir-actions{ display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+    .ir-btn{ flex:1 1 160px; padding:12px; border-radius:12px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; font-size:14px; cursor:pointer; font-family:inherit; }
+    .ir-btn.primary{ background:#0e7490; color:#fff; }
+    .ir-btn:disabled{ opacity:0.6; cursor:default; }
+    .ir-doc{ background:#fff; border:1px solid #d1d5db; border-radius:10px; padding:26px 24px; font-size:13px; line-height:1.5; color:#111827; }
+    .ir-doc h2{ font-size:16px; text-align:center; margin-bottom:2px; text-transform:uppercase; }
+    .ir-doc h3{ font-size:14px; text-align:center; margin-bottom:14px; letter-spacing:2px; }
+    .ir-doc table{ width:100%; border-collapse:collapse; margin-bottom:12px; }
+    .ir-doc td{ border:1px solid #9ca3af; padding:5px 8px; vertical-align:top; }
+    .ir-doc td.k{ width:150px; font-weight:700; background:#f3f4f6; }
+    .ir-doc .ir-h{ font-weight:800; margin:12px 0 4px; text-transform:uppercase; font-size:12px; }
+    .ir-doc .ir-box{ border:1px solid #9ca3af; padding:8px 10px; white-space:pre-wrap; word-break:break-word; }
+    .ir-doc .ir-blank{ height:74px; }
+    .ir-sign{ display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:44px; }
+    .ir-sign div{ border-top:1px solid #111827; padding-top:4px; text-align:center; font-size:11.5px; }
+    .ir-row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#fafbfc; border:1px solid #e5e7eb; border-radius:12px; padding:10px 14px; margin-bottom:8px; font-size:13px; }
+    .ir-row .ir-row-main{ flex:1 1 220px; min-width:0; }
+    .ir-row .ir-row-meta{ font-size:11.5px; color:#6b7280; }
+    .ir-row button{ padding:6px 14px; border-radius:8px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; font-size:12px; cursor:pointer; }
+    @media print{
+      body.ir-printing *{ visibility:hidden !important; }
+      body.ir-printing #irPreview, body.ir-printing #irPreview *{ visibility:visible !important; }
+      body.ir-printing #irPreview{ position:absolute !important; left:0; top:0; width:100%; border:none; padding:0; }
+    }
     .att-controls{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px 4px 10px; }
     .att-controls select{ width:auto; min-width:220px; }
     .att-legend{ display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12px; color:#6b7280; }
@@ -2408,6 +2437,13 @@
     <!-- ATTENDANCE MONITORING TAB (replaces the former Schedule tab; schedule sheet data is kept) -->
     <div class="tab-panel" id="tab-duty">
 
+      <div class="tabs" id="attSubTabs" style="display:none; max-width:420px;">
+        <button class="tab-btn active" data-attsub="monitor" onclick="switchAttSub('monitor')">Monitoring</button>
+        <button class="tab-btn" data-attsub="ir" onclick="switchAttSub('ir')">IR</button>
+      </div>
+
+      <div class="att-subtab active" id="attsub-monitor">
+
       <div class="section-label" style="margin-top:0;">Attendance Monitoring</div>
       <div class="desc" style="padding:0 4px 6px;">Dates run continuously from Dec 1, 2026 in 15-day periods. Absences, Late and Reliever count the period shown; "total" is everything since Dec 1.</div>
 
@@ -2427,6 +2463,74 @@
         <div class="section-label" style="margin-top:0;">Add Staff</div>
         <input type="text" id="attAddName" maxlength="80" autocomplete="off" placeholder="Lastname, Firstname">
         <button class="submit-btn" id="attAddBtn" type="button" onclick="attAddStaff_()">Add Staff</button>
+      </div>
+
+      </div>
+
+      <div class="att-subtab" id="attsub-ir">
+        <div class="ir-wrap">
+          <div class="section-label" style="margin-top:0;">Incident Report (IR)</div>
+          <div class="form-card">
+            <div class="field-label">Employee (from attendance list)</div>
+            <select id="irEmployee" onchange="irOnEmployee_()"></select>
+            <div id="irAttSummary" class="desc" style="margin:6px 2px 0;"></div>
+            <button type="button" class="cn-photo-btn" id="irAttBtn" style="margin-top:6px; display:none;" onclick="irAddAttendance_()">+ Add attendance dates to details</button>
+
+            <div class="cn-grid2">
+              <div><div class="field-label">Date of incident</div><input type="date" id="irDate" onchange="irTemplate_()"></div>
+              <div><div class="field-label">Type</div>
+                <select id="irType" onchange="irOnType_()">
+                  <option value="">Select type</option>
+                  <option value="AWOL">Absent without notice (AWOL / NCNS)</option>
+                  <option value="LATE">Tardiness / Late</option>
+                  <option value="NOTICE">Late notice of absence</option>
+                  <option value="OTHER">Other</option>
+                </select></div>
+            </div>
+
+            <div class="field-label">Subject</div>
+            <input type="text" id="irSubject" maxlength="200" autocomplete="off" placeholder="Subject of the incident">
+
+            <div class="field-label">Policy (from Policy tab)</div>
+            <select id="irPolicy" onchange="irOnPolicy_()"><option value="">Loading policies...</option></select>
+            <div id="irPolicyInfo" class="ir-policy" style="display:none;"></div>
+
+            <div class="cn-grid2">
+              <div><div class="field-label">Offense</div>
+                <select id="irOffense" onchange="irOnOffense_()">
+                  <option value="1st">1st offense</option>
+                  <option value="2nd">2nd offense</option>
+                  <option value="3rd">3rd offense</option>
+                  <option value="4th">4th offense</option>
+                </select></div>
+              <div><div class="field-label">Action</div><input type="text" id="irAction" maxlength="300" autocomplete="off" placeholder="e.g. Written Warning" oninput="irActionEdited = true"></div>
+            </div>
+
+            <div class="field-label">Reported by</div>
+            <input type="text" id="irReportedBy" maxlength="100" autocomplete="off" placeholder="Your name">
+
+            <div class="field-label">Details of the incident</div>
+            <textarea id="irDetails" maxlength="5000" rows="6" placeholder="What happened"></textarea>
+
+            <div class="ir-actions">
+              <button type="button" class="ir-btn" onclick="irPreview_()">Preview</button>
+              <button type="button" class="ir-btn primary" id="irSaveBtn" onclick="irSave_()">Save IR</button>
+            </div>
+            <div class="status-msg" id="irMsg"></div>
+          </div>
+
+          <div id="irPreviewWrap" style="display:none; margin-top:14px;">
+            <div id="irPreview" class="ir-doc"></div>
+            <div class="ir-actions">
+              <button type="button" class="ir-btn primary" onclick="irPrint_()">Print / Save as PDF</button>
+              <button type="button" class="ir-btn" onclick="irCopy_()">Copy text</button>
+            </div>
+            <div class="status-msg" id="irDocMsg"></div>
+          </div>
+
+          <div class="section-label">Filed IRs</div>
+          <div id="irList"></div>
+        </div>
       </div>
 
       <div id="attLoginCard" class="form-card" style="margin-top:12px;">
@@ -7023,6 +7127,8 @@ function roomsSaveAllFacilityFlags_(){
       if(!admin) attEditId = '';
       if(attData) attRender_();
       attUpdateSaveBar_();
+      document.getElementById('attSubTabs').style.display = admin ? 'flex' : 'none';
+      if(!admin){ irClear_(); switchAttSub('monitor'); }
     }
 
     function attLogin_(){
@@ -7276,6 +7382,317 @@ function roomsSaveAllFacilityFlags_(){
       });
       document.getElementById('attAddName').addEventListener('keydown', function(e){
         if(e.key === 'Enter'){ e.preventDefault(); attAddStaff_(); }
+      });
+    })();
+
+    // ===== INCIDENT REPORTS (Attendance > IR, admin only) =====
+    var irPolicies = [];
+    var irPeople = null;
+    var irHistory = [];
+    var irDoc = null;
+    var irActionEdited = false;
+    var irLastTemplate = '';
+    var IR_TYPES = {
+      AWOL: { subject: 'Absence Without Notice (AWOL / NCNS)', memo: 'HR-ATT-002', text: 'did not report for the scheduled duty and did not give any notice to the Head Nurse or the group chat before the shift started.' },
+      LATE: { subject: 'Tardiness / Late for Duty', memo: 'HR-ATT-001', text: 'reported late for the scheduled duty.' },
+      NOTICE: { subject: 'Late Notice of Absence', memo: 'HR-ATT-001', text: 'did not escalate the absence to the Head Nurse and the group chat at least eight (8) hours before the scheduled shift.' },
+      OTHER: { subject: '', memo: '', text: '' }
+    };
+
+    function switchAttSub(sub){
+      if(sub === 'ir' && !cnHasToken_()) sub = 'monitor';
+      document.querySelectorAll('#attSubTabs .tab-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-attsub') === sub); });
+      document.querySelectorAll('.att-subtab').forEach(function(p){ p.classList.toggle('active', p.id === 'attsub-' + sub); });
+      if(sub === 'ir') irOpen_();
+    }
+
+    function irMsg_(text, cls, id){
+      var el = document.getElementById(id || 'irMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    // Incident reports are sensitive: wipe them from the page when the admin session ends.
+    function irClear_(){
+      irHistory = []; irDoc = null;
+      var l = document.getElementById('irList'); if(l) l.innerHTML = '';
+      var p = document.getElementById('irPreview'); if(p) p.innerHTML = '';
+      var w = document.getElementById('irPreviewWrap'); if(w) w.style.display = 'none';
+    }
+
+    function irPolicyLabel_(p){ return (p.memo ? p.memo + ' - ' : '') + (p.title || 'Untitled policy'); }
+
+    function irSelectedPolicy_(){
+      var v = document.getElementById('irPolicy').value;
+      return v === '' ? null : irPolicies[+v];
+    }
+
+    function irPerson_(){
+      var id = document.getElementById('irEmployee').value;
+      return irPeople ? irPeople.staff.filter(function(p){ return p.id === id; })[0] : null;
+    }
+
+    function irOpen_(){
+      var d = document.getElementById('irDate');
+      if(!d.value) d.value = cnToday_();
+      if(!irPolicies.length){
+        cnRun_('getPolicyList', {}, 60000).then(function(list){
+          irPolicies = (list || []).filter(function(p){ return p && (p.title || p.memo); });
+          irPolicies.sort(function(a, b){ var x = irPolicyLabel_(a), y = irPolicyLabel_(b); return x < y ? -1 : (x > y ? 1 : 0); });
+          var h = '<option value="">Select policy</option>';
+          irPolicies.forEach(function(p, i){ h += '<option value="' + i + '">' + escapeHtml_(irPolicyLabel_(p)) + '</option>'; });
+          document.getElementById('irPolicy').innerHTML = h;
+          irOnType_();
+        }).catch(function(){ document.getElementById('irPolicy').innerHTML = '<option value="">Could not load policies</option>'; });
+      }
+      var start = attStart || attKey_(attDayNum_(ATT_START) + attCurrentIndex_() * ATT_DAYS);
+      cnRun_('getAttendance', { start: start }, 60000).then(function(res){
+        if(!res || !res.ok) return;
+        irPeople = res;
+        var sel = document.getElementById('irEmployee');
+        var keep = sel.value;
+        var h = '<option value="">Select name</option>';
+        res.staff.forEach(function(p){ h += '<option value="' + escapeHtml_(p.id) + '">' + escapeHtml_(p.name) + '</option>'; });
+        sel.innerHTML = h;
+        sel.value = keep;
+        irShowAttendance_();
+      }).catch(function(){ irMsg_('Could not load the staff list. Check your connection.', 'error'); });
+      irLoadHistory_();
+    }
+
+    function irDates_(person, mark){
+      return irPeople.dates.filter(function(d){ return person.marks[d] === mark; }).map(function(d){ return attFmt_(d, { month: 'short', day: 'numeric' }); });
+    }
+
+    function irAttendanceText_(){
+      var p = irPerson_();
+      if(!p) return '';
+      var a = irDates_(p, 'A'), l = irDates_(p, 'L');
+      var t = 'Attendance record (' + attPeriodLabel_(irPeople.start) + '): ';
+      t += 'Absent: ' + (a.length ? a.join(', ') : 'none') + '. Late: ' + (l.length ? l.join(', ') : 'none') + '.';
+      return t;
+    }
+
+    function irShowAttendance_(){
+      var p = irPerson_();
+      document.getElementById('irAttSummary').textContent = p ? irAttendanceText_() + ' Since Dec 1: ' + p.totalAbsent + ' absent, ' + p.totalLate + ' late.' : '';
+      document.getElementById('irAttBtn').style.display = p ? 'inline-block' : 'none';
+    }
+
+    function irAddAttendance_(){
+      var box = document.getElementById('irDetails');
+      var t = irAttendanceText_();
+      if(!t || box.value.indexOf(t) !== -1) return;
+      box.value = (box.value.trim() ? box.value.trim() + '\n\n' : '') + t;
+    }
+
+    function irOnEmployee_(){
+      irShowAttendance_();
+      irSuggestOffense_();
+      irTemplate_();
+    }
+
+    function irOnType_(){
+      var type = IR_TYPES[document.getElementById('irType').value];
+      if(!type) return;
+      if(type.subject) document.getElementById('irSubject').value = type.subject;
+      if(type.memo){
+        for(var i = 0; i < irPolicies.length; i++){
+          if((irPolicies[i].memo || '').toUpperCase() === type.memo){ document.getElementById('irPolicy').value = String(i); break; }
+        }
+      }
+      irOnPolicy_();
+      irTemplate_();
+    }
+
+    function irTemplate_(){
+      var box = document.getElementById('irDetails');
+      var type = IR_TYPES[document.getElementById('irType').value];
+      var p = irPerson_();
+      var date = document.getElementById('irDate').value;
+      if(box.value.trim() && box.value !== irLastTemplate) return;
+      if(!type || !type.text || !p || !date) return;
+      irLastTemplate = 'On ' + attFmt_(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ', ' + p.name + ' ' + type.text;
+      box.value = irLastTemplate;
+    }
+
+    function irOnPolicy_(){
+      var pol = irSelectedPolicy_();
+      var info = document.getElementById('irPolicyInfo');
+      if(!pol){ info.style.display = 'none'; info.innerHTML = ''; return; }
+      var h = '<div><strong>' + escapeHtml_(irPolicyLabel_(pol)) + '</strong></div>';
+      if(pol.policy) h += '<div>' + escapeHtml_(pol.policy) + '</div>';
+      if(pol.progression) h += '<div style="margin-top:4px;"><strong>Progression:</strong> ' + escapeHtml_(pol.progression) + '</div>';
+      info.innerHTML = h;
+      info.style.display = 'block';
+      irActionEdited = false;
+      irSuggestOffense_();
+    }
+
+    // Count earlier IRs for the same person under the same policy to suggest the offense level.
+    function irSuggestOffense_(){
+      var p = irPerson_(), pol = irSelectedPolicy_();
+      if(!p || !pol){ irOnOffense_(); return; }
+      var label = irPolicyLabel_(pol);
+      var n = irHistory.filter(function(r){ return r.employee === p.name && r.policy === label; }).length + 1;
+      document.getElementById('irOffense').value = ['1st', '2nd', '3rd', '4th'][Math.min(n, 4) - 1];
+      irOnOffense_();
+    }
+
+    function irSanction_(progression, offense){
+      var m = new RegExp(offense + '\\s*offense\\s*:\\s*([^;.]+)', 'i').exec(progression || '');
+      return m ? m[1].trim() : '';
+    }
+
+    function irOnOffense_(){
+      if(irActionEdited) return;
+      var pol = irSelectedPolicy_();
+      document.getElementById('irAction').value = pol ? irSanction_(pol.progression, document.getElementById('irOffense').value) : '';
+    }
+
+    function irCollect_(){
+      var p = irPerson_(), pol = irSelectedPolicy_();
+      var v = function(id){ return document.getElementById(id).value.trim(); };
+      var d = {
+        staffId: p ? p.id : '', employee: p ? p.name : '', date: v('irDate'), subject: v('irSubject'),
+        policy: pol ? irPolicyLabel_(pol) : '', offense: v('irOffense'), action: v('irAction'),
+        reportedBy: v('irReportedBy'), details: v('irDetails')
+      };
+      var missing = !d.staffId ? 'Choose the employee.' : !d.date ? 'Choose the date of the incident.' : !d.subject ? 'Enter the subject.' : !d.policy ? 'Choose the policy.' : !d.reportedBy ? 'Enter who is reporting.' : !d.details ? 'Write the details.' : '';
+      return { data: d, missing: missing };
+    }
+
+    function irLongDate_(key){
+      return /^\d{4}-\d{2}-\d{2}$/.test(key || '') ? attFmt_(key, { month: 'long', day: 'numeric', year: 'numeric' }) : (key || '');
+    }
+
+    function irPolicyByLabel_(label){
+      return irPolicies.filter(function(p){ return irPolicyLabel_(p) === label; })[0] || null;
+    }
+
+    function irShowDoc_(doc){
+      irDoc = doc;
+      var pol = irPolicyByLabel_(doc.policy);
+      var row = function(k, v){ return '<tr><td class="k">' + k + '</td><td>' + escapeHtml_(v || '') + '</td></tr>'; };
+      var h = '<h2>Puerto Community Hospital</h2><h3>INCIDENT REPORT</h3><table>';
+      h += row('IR No.', doc.irNo || 'DRAFT - not yet saved');
+      h += row('Date prepared', irLongDate_(doc.prepared || cnToday_()));
+      h += row('Date of incident', irLongDate_(doc.date));
+      h += row('Employee', doc.employee);
+      h += row('Reported by', doc.reportedBy);
+      h += row('Subject', doc.subject);
+      h += '</table>';
+      h += '<div class="ir-h">Details of the incident</div><div class="ir-box">' + escapeHtml_(doc.details) + '</div>';
+      h += '<div class="ir-h">Policy violated</div><div class="ir-box"><strong>' + escapeHtml_(doc.policy) + '</strong>';
+      if(pol && pol.policy) h += '\n' + escapeHtml_(pol.policy);
+      if(pol && pol.progression) h += '\n\nProgression: ' + escapeHtml_(pol.progression);
+      h += '</div>';
+      h += '<div class="ir-h">Disciplinary action</div><table>' + row('Offense', doc.offense + ' offense') + row('Action', doc.action) + '</table>';
+      h += '<div class="ir-h">Employee explanation</div><div class="ir-box ir-blank"></div>';
+      h += '<div class="ir-sign"><div>Employee signature / date</div><div>Head Nurse / Chief Nurse</div><div>Hospital Administrator</div></div>';
+      document.getElementById('irPreview').innerHTML = h;
+      document.getElementById('irPreviewWrap').style.display = 'block';
+      irMsg_('', '', 'irDocMsg');
+    }
+
+    function irPreview_(){
+      var c = irCollect_();
+      if(c.missing){ irMsg_(c.missing, 'error'); return; }
+      irMsg_('', '');
+      irShowDoc_(c.data);
+      document.getElementById('irPreviewWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function irFail_(err){
+      if(err && err.code === 'LOGIN_REQUIRED'){ attFail_(err); return; }
+      irMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save. Check your connection and try again.', 'error');
+    }
+
+    function irSave_(){
+      var c = irCollect_();
+      if(c.missing){ irMsg_(c.missing, 'error'); return; }
+      var btn = document.getElementById('irSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      attCall_('saveAttendanceIR', c.data).then(function(res){
+        btn.disabled = false; btn.textContent = 'Save IR';
+        c.data.irNo = res.irNo;
+        c.data.prepared = cnToday_();
+        irShowDoc_(c.data);
+        document.getElementById('irDetails').value = '';
+        document.getElementById('irSubject').value = '';
+        document.getElementById('irType').value = '';
+        document.getElementById('irAction').value = '';
+        irLastTemplate = '';
+        irActionEdited = false;
+        irMsg_('Saved ' + res.irNo + ' for ' + res.employee + '.', 'success');
+        irLoadHistory_();
+      }).catch(function(err){ btn.disabled = false; btn.textContent = 'Save IR'; irFail_(err); });
+    }
+
+    function irLoadHistory_(){
+      var box = document.getElementById('irList');
+      cnRun_('getAttendanceIRs', cnToken, 60000).then(function(res){
+        if(!cnHasToken_()) return;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not load');
+        irHistory = res.items || [];
+        if(!irHistory.length){ box.innerHTML = '<div class="desc" style="padding:0 4px;">No IR filed yet.</div>'; irSuggestOffense_(); return; }
+        box.innerHTML = irHistory.map(function(r, i){
+          return '<div class="ir-row"><div class="ir-row-main"><strong>' + escapeHtml_(r.employee) + '</strong> - ' + escapeHtml_(r.subject) +
+            '<div class="ir-row-meta">' + escapeHtml_(r.irNo) + ' - ' + escapeHtml_(irLongDate_(r.date)) + ' - ' + escapeHtml_(r.offense) + ' offense</div></div>' +
+            '<button type="button" data-ir="' + i + '">View / Print</button></div>';
+        }).join('');
+        irSuggestOffense_();
+      }).catch(function(err){
+        if(err && err.code === 'LOGIN_REQUIRED'){ attFail_(err); return; }
+        box.innerHTML = '<div class="desc" style="padding:0 4px;">Could not load filed IRs.</div>';
+      });
+    }
+
+    function irPrint_(){
+      if(!irDoc) return;
+      document.body.classList.add('ir-printing');
+      var done = function(){ document.body.classList.remove('ir-printing'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 1500);
+    }
+
+    function irPlainText_(doc){
+      var pol = irPolicyByLabel_(doc.policy);
+      var t = 'PUERTO COMMUNITY HOSPITAL\nINCIDENT REPORT\n\n';
+      t += 'IR No.: ' + (doc.irNo || 'DRAFT') + '\nDate prepared: ' + irLongDate_(doc.prepared || cnToday_()) + '\nDate of incident: ' + irLongDate_(doc.date) + '\n';
+      t += 'Employee: ' + doc.employee + '\nReported by: ' + doc.reportedBy + '\nSubject: ' + doc.subject + '\n\n';
+      t += 'DETAILS OF THE INCIDENT\n' + doc.details + '\n\nPOLICY VIOLATED\n' + doc.policy + '\n';
+      if(pol && pol.policy) t += pol.policy + '\n';
+      if(pol && pol.progression) t += 'Progression: ' + pol.progression + '\n';
+      t += '\nDISCIPLINARY ACTION\n' + doc.offense + ' offense: ' + (doc.action || '') + '\n\nEMPLOYEE EXPLANATION\n\n\n';
+      t += '______________________     ______________________     ______________________\nEmployee signature/date      Head Nurse / Chief Nurse      Hospital Administrator\n';
+      return t;
+    }
+
+    function irCopy_(){
+      if(!irDoc) return;
+      var text = irPlainText_(irDoc);
+      var fallback = function(){
+        var a = document.createElement('textarea');
+        a.value = text; document.body.appendChild(a); a.select();
+        var ok = false; try { ok = document.execCommand('copy'); } catch(e){}
+        document.body.removeChild(a);
+        irMsg_(ok ? 'Copied. Paste it into Word or a message.' : 'Could not copy. Use Print instead.', ok ? 'success' : 'error', 'irDocMsg');
+      };
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ irMsg_('Copied. Paste it into Word or a message.', 'success', 'irDocMsg'); }, fallback);
+      } else fallback();
+    }
+
+    (function irBoot_(){
+      document.getElementById('irList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-ir]');
+        if(!b || !cnHasToken_()) return;
+        var r = irHistory[+b.getAttribute('data-ir')];
+        if(!r) return;
+        irShowDoc_(r);
+        document.getElementById('irPreviewWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     })();
 
