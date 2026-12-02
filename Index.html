@@ -1194,6 +1194,7 @@
     .att-m-P{ background:#dcfce7 !important; color:#166534 !important; }
     .att-m-A{ background:#fee2e2 !important; color:#b91c1c !important; }
     .att-m-L{ background:#fef3c7 !important; color:#92400e !important; }
+    .att-m-R{ background:#ede9fe !important; color:#5b21b6 !important; }
     .att-m-OFF{ background:#e5e7eb !important; color:#374151 !important; }
     .att-m-LV{ background:#dbeafe !important; color:#1e40af !important; }
     .att-wrap{ overflow-x:auto; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
@@ -1205,6 +1206,7 @@
     table.att .att-name{ position:sticky; left:34px; z-index:2; text-align:left; min-width:150px; max-width:230px; white-space:normal; font-weight:600; color:#111827; }
     table.att td.att-abs{ background:#fef2f2; color:#b91c1c; font-weight:800; min-width:70px; font-size:14px; }
     table.att td.att-late{ background:#fffbeb; color:#b45309; font-weight:800; min-width:60px; font-size:14px; }
+    table.att td.att-rel{ background:#f5f3ff; color:#5b21b6; font-weight:800; min-width:68px; font-size:14px; }
     table.att .att-today{ box-shadow:inset 0 0 0 2px #0e7490; }
     table.att tr.att-total td{ font-weight:800; border-top:2px solid #0e7490; }
     table.att select.att-sel{ width:58px; min-width:0; padding:4px 2px; font-size:12px; font-weight:700; border-radius:6px; border:1px solid #e5e7eb; }
@@ -2407,12 +2409,12 @@
     <div class="tab-panel" id="tab-duty">
 
       <div class="section-label" style="margin-top:0;">Attendance Monitoring</div>
-      <div class="desc" style="padding:0 4px 6px;">Dates run continuously from Dec 1, 2026 in 15-day periods. Absences and Late count the period shown; "total" is everything since Dec 1.</div>
+      <div class="desc" style="padding:0 4px 6px;">Dates run continuously from Dec 1, 2026 in 15-day periods. Absences, Late and Reliever count the period shown; "total" is everything since Dec 1.</div>
 
       <div class="att-controls">
         <span class="field-label" style="margin:0;">Period</span>
         <select id="attPeriod" onchange="attPickPeriod_()"></select>
-        <span class="att-legend"><span class="att-tag att-m-P">P</span> Present <span class="att-tag att-m-A">A</span> Absent <span class="att-tag att-m-L">L</span> Late <span class="att-tag att-m-OFF">OFF</span> Day off <span class="att-tag att-m-LV">LV</span> Leave</span>
+        <span class="att-legend"><span class="att-tag att-m-P">P</span> Present <span class="att-tag att-m-A">A</span> Absent <span class="att-tag att-m-L">L</span> Late <span class="att-tag att-m-R">R</span> Reliever <span class="att-tag att-m-OFF">OFF</span> Day off <span class="att-tag att-m-LV">LV</span> Leave</span>
       </div>
 
       <div id="attAdminBar" class="desc" style="display:none; margin:0 0 8px; padding:0 4px;">Admin mode - pick a mark in each date, then press Save. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
@@ -6970,7 +6972,7 @@ function roomsSaveAllFacilityFlags_(){
     // ===== ATTENDANCE MONITORING (everyone views; admins mark) =====
     var ATT_START = '2026-12-01';
     var ATT_DAYS = 15;
-    var ATT_MARKS = ['', 'P', 'A', 'L', 'OFF', 'LV'];
+    var ATT_MARKS = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
     var attStart = '';
     var attData = null;
     var attPending = {};
@@ -7072,13 +7074,15 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function attCounts_(person){
-      var c = { abs: 0, late: 0, totalAbs: person.totalAbsent, totalLate: person.totalLate };
+      var c = { abs: 0, late: 0, rel: 0, totalAbs: person.totalAbsent, totalLate: person.totalLate, totalRel: person.totalReliever || 0 };
       attData.dates.forEach(function(d){
         var m = attMark_(person, d), saved = person.marks[d] || '';
         if(m === 'A') c.abs++;
         if(m === 'L') c.late++;
+        if(m === 'R') c.rel++;
         c.totalAbs += (m === 'A' ? 1 : 0) - (saved === 'A' ? 1 : 0);
         c.totalLate += (m === 'L' ? 1 : 0) - (saved === 'L' ? 1 : 0);
+        c.totalRel += (m === 'R' ? 1 : 0) - (saved === 'R' ? 1 : 0);
       });
       return c;
     }
@@ -7096,15 +7100,15 @@ function roomsSaveAllFacilityFlags_(){
         return;
       }
       var today = cnToday_();
-      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Name</th><th>Absences</th><th>Late</th>';
+      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Name</th><th>Absences</th><th>Late</th><th>Reliever</th>';
       attData.dates.forEach(function(d){
         h += '<th' + (d === today ? ' class="att-today"' : '') + '>' + attFmt_(d, { month: 'short', day: 'numeric' }) + '<small>' + attFmt_(d, { weekday: 'short' }) + '</small></th>';
       });
       h += '</tr></thead><tbody>';
-      var sumA = 0, sumL = 0;
+      var sumA = 0, sumL = 0, sumR = 0;
       attData.staff.forEach(function(p, i){
         var c = attCounts_(p);
-        sumA += c.abs; sumL += c.late;
+        sumA += c.abs; sumL += c.late; sumR += c.rel;
         h += '<tr data-id="' + escapeHtml_(p.id) + '"><td class="att-num">' + (i + 1) + '</td><td class="att-name">';
         if(admin && attEditId === p.id){
           h += '<span class="att-name-edit"><input type="text" class="att-name-input" maxlength="80" autocomplete="off" value="' + escapeHtml_(p.name) + '"><button type="button" data-att="save">Save</button><button type="button" data-att="cancel">Cancel</button></span>';
@@ -7112,7 +7116,7 @@ function roomsSaveAllFacilityFlags_(){
           h += escapeHtml_(p.name);
           if(admin) h += '<span class="att-name-tools"><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
         }
-        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td>';
+        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td>';
         attData.dates.forEach(function(d){
           var m = attMark_(p, d);
           h += '<td' + (d === today ? ' class="att-today"' : '') + '>';
@@ -7127,7 +7131,7 @@ function roomsSaveAllFacilityFlags_(){
         });
         h += '</tr>';
       });
-      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td>';
+      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td>';
       attData.dates.forEach(function(){ h += '<td></td>'; });
       h += '</tr></tbody></table></div>';
       var wrap = box.querySelector('.att-wrap');
@@ -7155,10 +7159,12 @@ function roomsSaveAllFacilityFlags_(){
       var c = attCounts_(person);
       tr.querySelector('.att-abs').innerHTML = attTally_(c.abs, c.totalAbs);
       tr.querySelector('.att-late').innerHTML = attTally_(c.late, c.totalLate);
-      var sumA = 0, sumL = 0;
-      attData.staff.forEach(function(p){ var x = attCounts_(p); sumA += x.abs; sumL += x.late; });
+      tr.querySelector('.att-rel').innerHTML = attTally_(c.rel, c.totalRel);
+      var sumA = 0, sumL = 0, sumR = 0;
+      attData.staff.forEach(function(p){ var x = attCounts_(p); sumA += x.abs; sumL += x.late; sumR += x.rel; });
       document.getElementById('attSumA').textContent = sumA;
       document.getElementById('attSumL').textContent = sumL;
+      document.getElementById('attSumR').textContent = sumR;
       attMsg_('', '');
       attUpdateSaveBar_();
     }
@@ -7199,6 +7205,7 @@ function roomsSaveAllFacilityFlags_(){
           var old = p.marks[c.date] || '';
           p.totalAbsent += (c.mark === 'A' ? 1 : 0) - (old === 'A' ? 1 : 0);
           p.totalLate += (c.mark === 'L' ? 1 : 0) - (old === 'L' ? 1 : 0);
+          p.totalReliever = (p.totalReliever || 0) + (c.mark === 'R' ? 1 : 0) - (old === 'R' ? 1 : 0);
           if(c.mark) p.marks[c.date] = c.mark; else delete p.marks[c.date];
         });
         attRender_();

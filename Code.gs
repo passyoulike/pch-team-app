@@ -2626,7 +2626,7 @@ var ATT_STAFF_SHEET_ = 'Attendance Staff';
 var ATT_MARKS_SHEET_ = 'Attendance Marks';
 var ATT_START_ = '2026-12-01';
 var ATT_PERIOD_DAYS_ = 15;
-var ATT_MARKS_ = ['', 'P', 'A', 'L', 'OFF', 'LV'];
+var ATT_MARKS_ = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
 
 function attDayNumber_(key) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || '');
@@ -2713,7 +2713,7 @@ function getAttendance(opts) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var staff = attReadStaff_(attStaffSheet_(ss));
   var byId = {};
-  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, marks: {}, totalAbsent: 0, totalLate: 0 }; });
+  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, marks: {}, totalAbsent: 0, totalLate: 0, totalReliever: 0 }; });
 
   var marks = ss.getSheetByName(ATT_MARKS_SHEET_);
   if (marks && marks.getLastRow() >= 2) {
@@ -2726,6 +2726,7 @@ function getAttendance(opts) {
       if (!person || !mark || ATT_MARKS_.indexOf(mark) === -1 || !attValidDate_(date)) return;
       if (mark === 'A') person.totalAbsent++;
       if (mark === 'L') person.totalLate++;
+      if (mark === 'R') person.totalReliever++;
       if (inPeriod[date]) person.marks[date] = mark;
     });
   }
