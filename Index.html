@@ -6081,7 +6081,8 @@ function roomsSaveAllFacilityFlags_(){
         });
         h += '<button type="button" class="cn-photo-btn">&#128247; Photo <span class="cn-photo-count"></span></button>';
         h += '<button type="button" class="cn-remark-btn">&#9998; Remarks<span class="cn-remark-dot">' + (st.remarks[i] ? ' &bull;' : '') + '</span></button>';
-        h += '<input type="file" class="cn-file" accept="image/*" multiple style="display:none;">';
+        // capture opens the phone camera instead of the photo album; one shot per tap, up to CN_MAX_PHOTOS per item
+        h += '<input type="file" class="cn-file" accept="image/*" capture="environment" style="display:none;">';
         h += '</div>';
         h += '<div class="cn-remark-wrap" style="display:' + (st.remarks[i] ? 'block' : 'none') + ';"><input type="text" class="cn-remark" maxlength="500" autocomplete="off" placeholder="Remarks (optional)" value="' + escapeHtml_(st.remarks[i]) + '"></div>';
         h += '<div class="cn-thumbs"></div></div>';
