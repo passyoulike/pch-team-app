@@ -41,13 +41,11 @@
 
     #tab-duty.active{
       max-width:none;
-      width:100vw;
+      width:calc(100vw - 24px);
       position:relative;
       left:50%;
-      right:50%;
-      margin-left:-50vw;
-      margin-right:-50vw;
-      padding:0 16px;
+      margin-left:calc(-50vw + 12px);
+      padding:0 8px;
       box-sizing:border-box;
     }
 
@@ -1189,6 +1187,39 @@
       color:#111827;
     }
 
+    .att-controls{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px 4px 10px; }
+    .att-controls select{ width:auto; min-width:220px; }
+    .att-legend{ display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12px; color:#6b7280; }
+    .att-tag{ display:inline-block; min-width:26px; padding:2px 6px; border-radius:6px; font-size:11px; font-weight:800; text-align:center; }
+    .att-m-P{ background:#dcfce7 !important; color:#166534 !important; }
+    .att-m-A{ background:#fee2e2 !important; color:#b91c1c !important; }
+    .att-m-L{ background:#fef3c7 !important; color:#92400e !important; }
+    .att-m-OFF{ background:#e5e7eb !important; color:#374151 !important; }
+    .att-m-LV{ background:#dbeafe !important; color:#1e40af !important; }
+    .att-wrap{ overflow-x:auto; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
+    table.att{ border-collapse:separate; border-spacing:0; width:100%; font-size:12.5px; }
+    table.att th, table.att td{ padding:5px 5px; border-bottom:1px solid #eef2f6; border-right:1px solid #f1f5f9; text-align:center; white-space:nowrap; background:#fff; }
+    table.att thead th{ background:#f1f5f9; color:#0e7490; font-weight:700; }
+    table.att th small, table.att td small{ display:block; font-size:10px; font-weight:600; opacity:0.75; }
+    table.att .att-num{ position:sticky; left:0; z-index:2; width:34px; min-width:34px; }
+    table.att .att-name{ position:sticky; left:34px; z-index:2; text-align:left; min-width:150px; max-width:230px; white-space:normal; font-weight:600; color:#111827; }
+    table.att td.att-abs{ background:#fef2f2; color:#b91c1c; font-weight:800; min-width:70px; font-size:14px; }
+    table.att td.att-late{ background:#fffbeb; color:#b45309; font-weight:800; min-width:60px; font-size:14px; }
+    table.att .att-today{ box-shadow:inset 0 0 0 2px #0e7490; }
+    table.att tr.att-total td{ font-weight:800; border-top:2px solid #0e7490; }
+    table.att select.att-sel{ width:58px; min-width:0; padding:4px 2px; font-size:12px; font-weight:700; border-radius:6px; border:1px solid #e5e7eb; }
+    table.att select.att-sel.att-pending{ outline:2px dashed #f0a500; outline-offset:1px; }
+    .att-name-tools{ display:inline-flex; gap:4px; margin-left:6px; vertical-align:middle; }
+    .att-name-tools button{ width:22px; height:22px; border-radius:6px; border:1px solid #d1d5db; background:#fff; color:#374151; font-size:11px; cursor:pointer; padding:0; line-height:1; }
+    .att-name-tools button.att-del{ color:#dc2626; border-color:#fca5a5; }
+    .att-name-edit{ display:flex; gap:4px; align-items:center; }
+    .att-name-edit input{ width:150px; padding:5px 6px; font-size:12.5px; }
+    .att-name-edit button{ padding:5px 8px; border-radius:6px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; cursor:pointer; font-size:11px; }
+    .att-savebar{ position:sticky; top:0; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#fff7e6; border:1px solid #f0a500; border-radius:10px; padding:8px 12px; margin:0 0 8px; font-size:13px; font-weight:600; color:#92400e; }
+    .att-savebar-btns{ display:inline-flex; gap:8px; }
+    .att-savebar button{ padding:7px 18px; border-radius:8px; border:none; background:#0e7490; color:#fff; font-weight:700; cursor:pointer; font-size:13px; }
+    .att-savebar button.att-discard{ background:#fff; color:#374151; border:1px solid #d1d5db; }
+    .att-savebar button:disabled{ opacity:0.6; cursor:default; }
     .ppt-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fafbfc; border:1px solid #e5e7eb; border-radius:12px; padding:12px 14px; margin-bottom:8px; }
     .ppt-title{ flex:1 1 180px; min-width:0; font-size:14px; font-weight:600; color:#111827; line-height:1.35; word-break:break-word; }
     .ppt-link{ flex:0 0 auto; display:inline-block; padding:6px 14px; border-radius:999px; background:#e6f6f6; color:#0e7490; font-size:13px; font-weight:700; text-decoration:none; }
@@ -1618,7 +1649,7 @@
       <button class="tab-btn" data-tab="request" onclick="switchTab('request')">TICKET</button>
       <a class="tab-btn" href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">REQUEST</a>
       <button class="tab-btn" data-tab="endorsement" onclick="switchTab('endorsement')">ENDORSE</button>
-      <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Schedule</button>
+      <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Attendance</button>
       <button class="tab-btn" data-tab="hr" onclick="switchTab('hr')">HR</button>
       <button class="tab-btn" data-tab="policy" onclick="switchTab('policy')">Policy</button>
       <button class="tab-btn" data-tab="yakap" onclick="switchTab('yakap')">YAKAP</button>
@@ -2372,74 +2403,39 @@
 
     </div>
 
-    <!-- SCHEDULE TAB (formerly DUTY, holds View + Plot It sub-tabs) -->
+    <!-- ATTENDANCE MONITORING TAB (replaces the former Schedule tab; schedule sheet data is kept) -->
     <div class="tab-panel" id="tab-duty">
 
-      <div class="tabs" id="dutySubTabs">
-        <button class="tab-btn active" data-subtab="view" onclick="switchDutySubTab('view')">View</button>
-        <button class="tab-btn" data-subtab="plot" onclick="switchDutySubTab('plot')">Plot It</button>
+      <div class="section-label" style="margin-top:0;">Attendance Monitoring</div>
+      <div class="desc" style="padding:0 4px 6px;">Dates run continuously from Dec 1, 2026 in 15-day periods. Absences and Late count the period shown; "total" is everything since Dec 1.</div>
+
+      <div class="att-controls">
+        <span class="field-label" style="margin:0;">Period</span>
+        <select id="attPeriod" onchange="attPickPeriod_()"></select>
+        <span class="att-legend"><span class="att-tag att-m-P">P</span> Present <span class="att-tag att-m-A">A</span> Absent <span class="att-tag att-m-L">L</span> Late <span class="att-tag att-m-OFF">OFF</span> Day off <span class="att-tag att-m-LV">LV</span> Leave</span>
       </div>
 
-      <!-- VIEW SUB-TAB (read-only viewer, formerly DUTY) -->
-      <div class="duty-subtab active" id="dutysub-view">
+      <div id="attAdminBar" class="desc" style="display:none; margin:0 0 8px; padding:0 4px;">Admin mode - pick a mark in each date, then press Save. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+      <div id="attSaveBar" class="att-savebar" style="display:none;"><span id="attPendingText"></span><span class="att-savebar-btns"><button type="button" id="attSaveBtn" onclick="attSave_()">Save</button><button type="button" class="att-discard" onclick="attDiscard_()">Discard</button></span></div>
+      <div class="status-msg" id="attMsg" style="margin:0 0 6px;"></div>
 
-        <div class="section-label">Duty Schedule</div>
-        <div class="desc" style="padding:0 4px 8px;">Read-only view of the current schedule. Edits are made in the Plot It sub-tab.</div>
+      <div id="attGrid"><div class="desc" style="padding:0 4px;">Loading attendance...</div></div>
 
-        <button class="submit-btn" id="printScheduleBtn" style="width:auto; padding:8px 16px; margin-bottom:10px;" onclick="printSchedule()">&#128438; Print Schedule</button>
-
-        <div id="printScheduleHeader">
-          <h2>Puerto Community Hospital &mdash; Duty Schedule</h2>
-          <div class="desc" id="printScheduleGenerated"></div>
-        </div>
-
-        <div id="dutyGrid">
-          <div class="desc" style="padding:0 4px;">Loading schedule...</div>
-        </div>
-
+      <div id="attAddCard" class="form-card" style="display:none; margin-top:12px;">
+        <div class="section-label" style="margin-top:0;">Add Staff</div>
+        <input type="text" id="attAddName" maxlength="80" autocomplete="off" placeholder="Lastname, Firstname">
+        <button class="submit-btn" id="attAddBtn" type="button" onclick="attAddStaff_()">Add Staff</button>
       </div>
 
-      <!-- PLOT IT SUB-TAB (formerly SCHEDS) -->
-      <div class="duty-subtab" id="dutysub-plot">
-
-        <div id="schedFlyout" class="sched-flyout" style="display:none;"></div>
-        <div id="schedFlyoutSubmenu" class="sched-flyout-submenu" style="display:none;"></div>
-
-        <div id="schedLoginCard" class="form-card">
-          <div class="section-label" style="margin-top:0;">Admin Login Required</div>
-          <div class="desc" style="padding:0 4px 8px;">Editing the duty schedule requires admin credentials.</div>
-          <div class="field-label">Username</div>
-          <input type="text" id="schedLoginUser" autocomplete="off">
-          <div class="field-label">Password</div>
-          <input type="password" id="schedLoginPass" autocomplete="off">
-          <button class="submit-btn" id="schedLoginBtn" onclick="schedLogin()">Login</button>
-          <div class="status-msg" id="schedLoginMsg"></div>
-        </div>
-
-        <div id="schedContent" style="display:none;">
-
-          <div class="section-label">Schedule</div>
-          <button class="submit-btn" style="width:auto; padding:8px 16px; margin-bottom:10px;" onclick="addStaffRow()">+ Add Staff</button>
-          <div id="schedGrid">
-            <div class="desc" style="padding:0 4px;">Loading schedule...</div>
-          </div>
-          <div class="status-msg" id="schedMsg" style="margin-top:10px;"></div>
-
-          <div class="section-label">Duty Scheduler</div>
-          <div class="form-card">
-            <div class="field-label">Start Date</div>
-            <input type="date" id="schedStartDate">
-            <div class="field-label">Number of Days</div>
-            <select id="schedNumDays">
-              <option value="15">15 days</option>
-              <option value="16">16 days</option>
-            </select>
-            <button class="submit-btn" id="schedGenerateBtn" onclick="generateSchedule()">Generate Schedule</button>
-            <div class="desc" style="padding:4px 4px 0;">Builds the date columns (day + date, auto-filled) across the top, replacing any previously generated schedule. Add staff below and fill in shift codes per date — Days auto-counts worked shifts (OFF/RTO excluded).</div>
-          </div>
-
-        </div>
-
+      <div id="attLoginCard" class="form-card" style="margin-top:12px;">
+        <div class="section-label" style="margin-top:0;">Admin Login</div>
+        <div class="desc" style="padding:0 4px 8px;">Everyone can view attendance. Admin login is needed to mark it or change the staff list.</div>
+        <div class="field-label">Username</div>
+        <input type="text" id="attLoginUser" autocomplete="off">
+        <div class="field-label">Password</div>
+        <input type="password" id="attLoginPass" autocomplete="off">
+        <button class="submit-btn" id="attLoginBtn" type="button" onclick="attLogin_()">Login</button>
+        <div class="status-msg" id="attLoginMsg"></div>
       </div>
 
     </div>
@@ -2729,7 +2725,7 @@
         loadDailyReports();
       }
       if(tab === 'duty'){
-        switchDutySubTab('view');
+        attOpen_();
       }
       if(tab === 'request'){
         loadSupplyStats();
@@ -6360,6 +6356,7 @@ function roomsSaveAllFacilityFlags_(){
       if(edit) edit.style.display = authed ? 'block' : 'none';
       roomsApplyAuth_();
       pptApplyAuth_();
+      attApplyAuth_();
       if(authed && !cnEditDirty) cnEditLoad_();
       if(authed !== cnLastAuthed){
         cnLastAuthed = authed;
@@ -6967,6 +6964,310 @@ function roomsSaveAllFacilityFlags_(){
           if(it) it.remarks = value.trim();
           dohStatus_('', '');
         }).catch(dohFail_);
+      });
+    })();
+
+    // ===== ATTENDANCE MONITORING (everyone views; admins mark) =====
+    var ATT_START = '2026-12-01';
+    var ATT_DAYS = 15;
+    var ATT_MARKS = ['', 'P', 'A', 'L', 'OFF', 'LV'];
+    var attStart = '';
+    var attData = null;
+    var attPending = {};
+    var attEditId = '';
+
+    function attDayNum_(key){ var p = key.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); }
+    function attKey_(n){ var d = new Date(n * 86400000); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
+    function attFmt_(key, opts){ var o = { timeZone: 'UTC' }; for(var k in opts) o[k] = opts[k]; return new Date(attDayNum_(key) * 86400000).toLocaleDateString('en-US', o); }
+
+    function attCurrentIndex_(){
+      return Math.max(0, Math.floor((attDayNum_(cnToday_()) - attDayNum_(ATT_START)) / ATT_DAYS));
+    }
+
+    function attPeriodLabel_(startKey){
+      var endKey = attKey_(attDayNum_(startKey) + ATT_DAYS - 1);
+      var sameYear = startKey.slice(0, 4) === endKey.slice(0, 4);
+      var first = attFmt_(startKey, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+      return first + ' - ' + attFmt_(endKey, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function attFillPeriods_(){
+      var idx = attCurrentIndex_();
+      var count = Math.max(idx + 7, 12);
+      var h = '';
+      for(var i = 0; i < count; i++){
+        var key = attKey_(attDayNum_(ATT_START) + i * ATT_DAYS);
+        h += '<option value="' + key + '">' + attPeriodLabel_(key) + (i === idx && cnToday_() >= ATT_START ? '  (current)' : '') + '</option>';
+      }
+      var sel = document.getElementById('attPeriod');
+      sel.innerHTML = h;
+      sel.value = attStart;
+    }
+
+    function attMsg_(text, cls){
+      var el = document.getElementById('attMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function attApplyAuth_(){
+      var admin = cnHasToken_();
+      var card = document.getElementById('attLoginCard');
+      if(!card) return;
+      card.style.display = admin ? 'none' : 'block';
+      document.getElementById('attAdminBar').style.display = admin ? 'block' : 'none';
+      document.getElementById('attAddCard').style.display = admin ? 'block' : 'none';
+      if(!admin) attEditId = '';
+      if(attData) attRender_();
+      attUpdateSaveBar_();
+    }
+
+    function attLogin_(){
+      adminLogin_({ user: 'attLoginUser', pass: 'attLoginPass', msg: 'attLoginMsg', btn: 'attLoginBtn' }, function(){});
+    }
+
+    function attOpen_(){
+      if(!attStart) attStart = attKey_(attDayNum_(ATT_START) + attCurrentIndex_() * ATT_DAYS);
+      attFillPeriods_();
+      cnAuthReady.then(function(){
+        attApplyAuth_();
+        attLoad_();
+      });
+    }
+
+    function attLoad_(){
+      var wanted = attStart;
+      if(!attData || attData.start !== wanted) document.getElementById('attGrid').innerHTML = '<div class="desc" style="padding:0 4px;">Loading attendance...</div>';
+      cnRun_('getAttendance', { start: wanted }, 60000).then(function(res){
+        if(wanted !== attStart) return;
+        if(!res || !res.ok) throw new Error('Could not load');
+        attData = res;
+        attRender_();
+        attUpdateSaveBar_();
+      }).catch(function(){
+        if(wanted !== attStart) return;
+        document.getElementById('attGrid').innerHTML = '<div class="desc" style="padding:0 4px;">Could not load attendance. Check your connection and try again.</div>';
+        attData = null;
+      });
+    }
+
+    function attPickPeriod_(){
+      var sel = document.getElementById('attPeriod');
+      if(Object.keys(attPending).length && !confirm('You have unsaved marks for this period. Discard them?')){ sel.value = attStart; return; }
+      attPending = {};
+      attStart = sel.value;
+      attMsg_('', '');
+      attUpdateSaveBar_();
+      attLoad_();
+    }
+
+    function attPerson_(id){
+      return attData ? attData.staff.filter(function(p){ return p.id === id; })[0] : null;
+    }
+
+    function attMark_(person, date){
+      var p = attPending[person.id + '|' + date];
+      if(p && cnHasToken_()) return p.mark;
+      return person.marks[date] || '';
+    }
+
+    function attCounts_(person){
+      var c = { abs: 0, late: 0, totalAbs: person.totalAbsent, totalLate: person.totalLate };
+      attData.dates.forEach(function(d){
+        var m = attMark_(person, d), saved = person.marks[d] || '';
+        if(m === 'A') c.abs++;
+        if(m === 'L') c.late++;
+        c.totalAbs += (m === 'A' ? 1 : 0) - (saved === 'A' ? 1 : 0);
+        c.totalLate += (m === 'L' ? 1 : 0) - (saved === 'L' ? 1 : 0);
+      });
+      return c;
+    }
+
+    function attTally_(period, total){
+      return period + (total !== period ? '<small>total ' + total + '</small>' : '');
+    }
+
+    function attRender_(){
+      var box = document.getElementById('attGrid');
+      if(!attData) return;
+      var admin = cnHasToken_();
+      if(!attData.staff.length){
+        box.innerHTML = '<div class="desc" style="padding:0 4px;">' + (admin ? 'No staff yet. Add the first name below.' : 'No staff yet.') + '</div>';
+        return;
+      }
+      var today = cnToday_();
+      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Name</th><th>Absences</th><th>Late</th>';
+      attData.dates.forEach(function(d){
+        h += '<th' + (d === today ? ' class="att-today"' : '') + '>' + attFmt_(d, { month: 'short', day: 'numeric' }) + '<small>' + attFmt_(d, { weekday: 'short' }) + '</small></th>';
+      });
+      h += '</tr></thead><tbody>';
+      var sumA = 0, sumL = 0;
+      attData.staff.forEach(function(p, i){
+        var c = attCounts_(p);
+        sumA += c.abs; sumL += c.late;
+        h += '<tr data-id="' + escapeHtml_(p.id) + '"><td class="att-num">' + (i + 1) + '</td><td class="att-name">';
+        if(admin && attEditId === p.id){
+          h += '<span class="att-name-edit"><input type="text" class="att-name-input" maxlength="80" autocomplete="off" value="' + escapeHtml_(p.name) + '"><button type="button" data-att="save">Save</button><button type="button" data-att="cancel">Cancel</button></span>';
+        } else {
+          h += escapeHtml_(p.name);
+          if(admin) h += '<span class="att-name-tools"><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
+        }
+        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td>';
+        attData.dates.forEach(function(d){
+          var m = attMark_(p, d);
+          h += '<td' + (d === today ? ' class="att-today"' : '') + '>';
+          if(admin){
+            h += '<select class="att-sel' + (m ? ' att-m-' + m : '') + (attPending[p.id + '|' + d] ? ' att-pending' : '') + '" data-date="' + d + '">';
+            ATT_MARKS.forEach(function(o){ h += '<option value="' + o + '"' + (o === m ? ' selected' : '') + '>' + (o || '-') + '</option>'; });
+            h += '</select>';
+          } else if(m){
+            h += '<span class="att-tag att-m-' + m + '">' + m + '</span>';
+          }
+          h += '</td>';
+        });
+        h += '</tr>';
+      });
+      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td>';
+      attData.dates.forEach(function(){ h += '<td></td>'; });
+      h += '</tr></tbody></table></div>';
+      var wrap = box.querySelector('.att-wrap');
+      var keep = wrap ? wrap.scrollLeft : 0;
+      box.innerHTML = h;
+      box.querySelector('.att-wrap').scrollLeft = keep;
+    }
+
+    function attUpdateSaveBar_(){
+      var bar = document.getElementById('attSaveBar');
+      var n = Object.keys(attPending).length;
+      bar.style.display = (n && cnHasToken_()) ? 'flex' : 'none';
+      document.getElementById('attPendingText').textContent = n + ' mark' + (n === 1 ? '' : 's') + ' not saved yet';
+    }
+
+    function attOnMark_(sel){
+      var tr = sel.closest('tr');
+      var person = attPerson_(tr.getAttribute('data-id'));
+      if(!person) return;
+      var date = sel.getAttribute('data-date');
+      var key = person.id + '|' + date;
+      if(sel.value === (person.marks[date] || '')) delete attPending[key];
+      else attPending[key] = { id: person.id, date: date, mark: sel.value };
+      sel.className = 'att-sel' + (sel.value ? ' att-m-' + sel.value : '') + (attPending[key] ? ' att-pending' : '');
+      var c = attCounts_(person);
+      tr.querySelector('.att-abs').innerHTML = attTally_(c.abs, c.totalAbs);
+      tr.querySelector('.att-late').innerHTML = attTally_(c.late, c.totalLate);
+      var sumA = 0, sumL = 0;
+      attData.staff.forEach(function(p){ var x = attCounts_(p); sumA += x.abs; sumL += x.late; });
+      document.getElementById('attSumA').textContent = sumA;
+      document.getElementById('attSumL').textContent = sumL;
+      attMsg_('', '');
+      attUpdateSaveBar_();
+    }
+
+    function attCall_(fn, payload){
+      var p = { token: cnToken };
+      for(var k in payload) p[k] = payload[k];
+      return cnRun_(fn, p, 90000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Request failed');
+        return res;
+      });
+    }
+
+    function attFail_(err){
+      if(err && err.code === 'LOGIN_REQUIRED'){
+        cnClearToken_();
+        cnApplyAuth_();
+        var m = document.getElementById('attLoginMsg');
+        m.textContent = 'Your session expired. Log in again - your unsaved marks are kept.';
+        m.className = 'status-msg error';
+        return;
+      }
+      attMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save. Check your connection and try again.', 'error');
+    }
+
+    function attSave_(){
+      var keys = Object.keys(attPending);
+      if(!keys.length) return;
+      var changes = keys.map(function(k){ return attPending[k]; });
+      var btn = document.getElementById('attSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      attCall_('saveAttendanceMarks', { changes: changes }).then(function(){
+        btn.disabled = false; btn.textContent = 'Save';
+        keys.forEach(function(k, i){ if(attPending[k] === changes[i]) delete attPending[k]; });
+        changes.forEach(function(c){
+          var p = attPerson_(c.id);
+          if(!p || attData.dates.indexOf(c.date) === -1) return;
+          var old = p.marks[c.date] || '';
+          p.totalAbsent += (c.mark === 'A' ? 1 : 0) - (old === 'A' ? 1 : 0);
+          p.totalLate += (c.mark === 'L' ? 1 : 0) - (old === 'L' ? 1 : 0);
+          if(c.mark) p.marks[c.date] = c.mark; else delete p.marks[c.date];
+        });
+        attRender_();
+        attUpdateSaveBar_();
+        attMsg_('Saved ' + changes.length + ' mark' + (changes.length === 1 ? '' : 's') + '.', 'success');
+        attLoad_();
+      }).catch(function(err){
+        btn.disabled = false; btn.textContent = 'Save';
+        attFail_(err);
+      });
+    }
+
+    function attDiscard_(){
+      attPending = {};
+      attMsg_('', '');
+      attRender_();
+      attUpdateSaveBar_();
+    }
+
+    function attStaffCall_(payload, okText){
+      return attCall_('saveAttendanceStaff', payload).then(function(){
+        attEditId = '';
+        attMsg_(okText, 'success');
+        attLoad_();
+      });
+    }
+
+    function attAddStaff_(){
+      var input = document.getElementById('attAddName');
+      var name = input.value.trim();
+      if(!name){ attMsg_('Enter a name.', 'error'); return; }
+      var btn = document.getElementById('attAddBtn');
+      btn.disabled = true;
+      attStaffCall_({ action: 'add', name: name }, 'Added ' + name + '.').then(function(){ btn.disabled = false; input.value = ''; })
+        .catch(function(err){ btn.disabled = false; attFail_(err); });
+    }
+
+    (function attBoot_(){
+      var grid = document.getElementById('attGrid');
+      grid.addEventListener('change', function(e){
+        if(e.target.classList && e.target.classList.contains('att-sel') && cnHasToken_()) attOnMark_(e.target);
+      });
+      grid.addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-att]');
+        if(!b || !cnHasToken_()) return;
+        var tr = b.closest('tr');
+        var person = attPerson_(tr.getAttribute('data-id'));
+        if(!person) return;
+        var act = b.getAttribute('data-att');
+        if(act === 'edit'){ attEditId = person.id; attRender_(); var inp = grid.querySelector('.att-name-input'); if(inp) inp.focus(); }
+        else if(act === 'cancel'){ attEditId = ''; attRender_(); }
+        else if(act === 'save'){
+          var name = tr.querySelector('.att-name-input').value.trim();
+          if(!name){ attMsg_('Enter a name.', 'error'); return; }
+          attStaffCall_({ action: 'rename', id: person.id, name: name }, 'Renamed to ' + name + '.').catch(attFail_);
+        }
+        else if(act === 'del'){
+          if(!confirm('Remove ' + person.name + ' from the attendance list? Their past marks stay in the sheet but are no longer shown.')) return;
+          Object.keys(attPending).forEach(function(k){ if(k.indexOf(person.id + '|') === 0) delete attPending[k]; });
+          attStaffCall_({ action: 'remove', id: person.id }, 'Removed ' + person.name + '.').then(attUpdateSaveBar_).catch(attFail_);
+        }
+      });
+      grid.addEventListener('keydown', function(e){
+        if((e.key !== 'Enter' && e.key !== 'Escape') || !(e.target.classList && e.target.classList.contains('att-name-input'))) return;
+        var btn = e.target.closest('tr').querySelector(e.key === 'Enter' ? '[data-att="save"]' : '[data-att="cancel"]');
+        if(btn){ e.preventDefault(); btn.click(); }
+      });
+      document.getElementById('attAddName').addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); attAddStaff_(); }
       });
     })();
 

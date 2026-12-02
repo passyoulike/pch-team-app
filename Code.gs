@@ -2622,6 +2622,212 @@ function saveChiefNurseQuestions(data) {
   }
 }
 
+var ATT_STAFF_SHEET_ = 'Attendance Staff';
+var ATT_MARKS_SHEET_ = 'Attendance Marks';
+var ATT_START_ = '2026-12-01';
+var ATT_PERIOD_DAYS_ = 15;
+var ATT_MARKS_ = ['', 'P', 'A', 'L', 'OFF', 'LV'];
+
+function attDayNumber_(key) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || '');
+  if (!m) return NaN;
+  var t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  var d = new Date(t);
+  if (d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return NaN;
+  return Math.round(t / 86400000);
+}
+
+function attDateKey_(dayNumber) {
+  var d = new Date(dayNumber * 86400000);
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+// Dates the sheet accepts: from Dec 1, 2026 up to five years after.
+function attValidDate_(key) {
+  var n = attDayNumber_(key);
+  var start = attDayNumber_(ATT_START_);
+  return n >= start && n < start + 366 * 5;
+}
+
+function attCleanName_(v) {
+  return (v === null || v === undefined ? '' : v).toString().replace(/\s+/g, ' ').trim();
+}
+
+function attStaffSheet_(ss) {
+  var sheet = ss.getSheetByName(ATT_STAFF_SHEET_);
+  if (sheet) return sheet;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(ATT_STAFF_SHEET_);
+    if (sheet) return sheet;
+    var names = [];
+    var seen = {};
+    try {
+      getSchedule().staff.forEach(function(s) {
+        var n = attCleanName_(s.name).slice(0, 80);
+        if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = true; names.push(n); }
+      });
+    } catch (e) {}
+    sheet = ss.insertSheet(ATT_STAFF_SHEET_);
+    var rows = [['ID', 'NAME']].concat(names.map(function(n) { return [Utilities.getUuid(), n]; }));
+    var range = sheet.getRange(1, 1, rows.length, 2);
+    range.setNumberFormats(rows.map(function() { return ['@', '@']; }));
+    range.setValues(rows);
+    sheet.setFrozenRows(1);
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function attMarksSheet_(ss) {
+  var sheet = ss.getSheetByName(ATT_MARKS_SHEET_);
+  if (sheet) return sheet;
+  sheet = ss.insertSheet(ATT_MARKS_SHEET_);
+  sheet.getRange(1, 1, 1, 6).setValues([['DATE', 'STAFF ID', 'NAME', 'MARK', 'UPDATED', 'UPDATED BY']]);
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function attReadStaff_(sheet) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var out = [];
+  sheet.getRange(2, 1, lastRow - 1, 2).getValues().forEach(function(r, i) {
+    var id = r[0] ? r[0].toString() : '';
+    var name = attCleanName_(r[1]);
+    if (id && name) out.push({ id: id, name: name, row: i + 2 });
+  });
+  return out;
+}
+
+function getAttendance(opts) {
+  opts = opts || {};
+  var start = (opts.start || ATT_START_).toString();
+  if (!attValidDate_(start) || (attDayNumber_(start) - attDayNumber_(ATT_START_)) % ATT_PERIOD_DAYS_ !== 0) start = ATT_START_;
+  var first = attDayNumber_(start);
+  var dates = [];
+  for (var i = 0; i < ATT_PERIOD_DAYS_; i++) dates.push(attDateKey_(first + i));
+
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var staff = attReadStaff_(attStaffSheet_(ss));
+  var byId = {};
+  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, marks: {}, totalAbsent: 0, totalLate: 0 }; });
+
+  var marks = ss.getSheetByName(ATT_MARKS_SHEET_);
+  if (marks && marks.getLastRow() >= 2) {
+    var inPeriod = {};
+    dates.forEach(function(d) { inPeriod[d] = true; });
+    marks.getRange(2, 1, marks.getLastRow() - 1, 4).getValues().forEach(function(r) {
+      var date = formatDateKey_(r[0]);
+      var person = byId[r[1] ? r[1].toString() : ''];
+      var mark = r[3] ? r[3].toString().trim().toUpperCase() : '';
+      if (!person || !mark || ATT_MARKS_.indexOf(mark) === -1 || !attValidDate_(date)) return;
+      if (mark === 'A') person.totalAbsent++;
+      if (mark === 'L') person.totalLate++;
+      if (inPeriod[date]) person.marks[date] = mark;
+    });
+  }
+
+  var list = staff.map(function(s) { return byId[s.id]; });
+  list.sort(function(a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : (x > y ? 1 : 0); });
+  return { ok: true, start: start, firstDate: ATT_START_, periodDays: ATT_PERIOD_DAYS_, dates: dates, staff: list };
+}
+
+function saveAttendanceMarks(data) {
+  data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var changes = Array.isArray(data.changes) ? data.changes : [];
+  if (!changes.length) return { ok: true, count: 0 };
+  if (changes.length > 1000) return { ok: false, error: 'Too many changes at once. Save in smaller batches.' };
+  for (var i = 0; i < changes.length; i++) {
+    var c = changes[i] || {};
+    if (!attValidDate_(c.date) || ATT_MARKS_.indexOf((c.mark || '').toString()) === -1 || !c.id) return { ok: false, error: 'Invalid change' };
+  }
+  var user = cnTokenUser_(data.token);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    var names = {};
+    attReadStaff_(attStaffSheet_(ss)).forEach(function(s) { names[s.id] = s.name; });
+    var sheet = attMarksSheet_(ss);
+    var lastRow = sheet.getLastRow();
+    var rowOf = {};
+    if (lastRow >= 2) {
+      sheet.getRange(2, 1, lastRow - 1, 2).getValues().forEach(function(r, idx) {
+        rowOf[formatDateKey_(r[0]) + '|' + r[1]] = idx + 2;
+      });
+    }
+    var added = {};
+    var addedKeys = [];
+    var saved = 0;
+    var skipped = 0;
+    var now = new Date();
+    changes.forEach(function(c) {
+      if (!names[c.id]) { skipped++; return; }
+      var key = c.date + '|' + c.id;
+      var record = [c.date, c.id, names[c.id], (c.mark || '').toString(), now, user];
+      if (rowOf[key]) {
+        var range = sheet.getRange(rowOf[key], 1, 1, 6);
+        range.setNumberFormats([['@', '@', '@', '@', 'General', '@']]);
+        range.setValues([record]);
+      } else if (record[3]) {
+        if (!added[key]) addedKeys.push(key);
+        added[key] = record;
+      } else {
+        delete added[key];
+      }
+      saved++;
+    });
+    var rows = addedKeys.filter(function(k) { return added[k]; }).map(function(k) { return added[k]; });
+    if (rows.length) {
+      var block = sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, 6);
+      block.setNumberFormats(rows.map(function() { return ['@', '@', '@', '@', 'General', '@']; }));
+      block.setValues(rows);
+    }
+    if (skipped) return { ok: false, error: 'Saved ' + saved + ', but ' + skipped + ' were for staff no longer on the list.' };
+    return { ok: true, count: saved };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveAttendanceStaff(data) {
+  data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var action = (data.action || '').toString();
+  var name = attCleanName_(data.name);
+  if (action === 'add' || action === 'rename') {
+    if (!name) return { ok: false, error: 'Enter a name' };
+    if (name.length > 80) return { ok: false, error: 'Names must be 80 characters or less' };
+  } else if (action !== 'remove') {
+    return { ok: false, error: 'Invalid action' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = attStaffSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
+    var staff = attReadStaff_(sheet);
+    var target = staff.filter(function(s) { return s.id === data.id; })[0];
+    if (action !== 'add' && !target) return { ok: false, error: 'That person is no longer on the list' };
+    if (action === 'remove') {
+      sheet.deleteRow(target.row);
+      return { ok: true };
+    }
+    var clash = staff.some(function(s) { return s.name.toLowerCase() === name.toLowerCase() && s.id !== (target && target.id); });
+    if (clash) return { ok: false, error: name + ' is already on the list' };
+    var row = target ? target.row : sheet.getLastRow() + 1;
+    var range = sheet.getRange(row, 1, 1, 2);
+    range.setNumberFormats([['@', '@']]);
+    range.setValues([[target ? target.id : Utilities.getUuid(), name]]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 var PPT_SHEET_NAME_ = 'PPT';
 var PPT_HEADERS_ = ['ID', 'TITLE', 'LINK', 'UPDATED', 'UPDATED BY'];
 var PPT_MAX_ITEMS_ = 500;
