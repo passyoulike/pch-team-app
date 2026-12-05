@@ -2089,7 +2089,7 @@
             <div><div class="field-label">Date</div><input type="date" id="pbDate"></div>
             <div><div class="field-label">Your name (staff)</div><input type="text" id="pbName" maxlength="60" autocomplete="off" placeholder="Type your name"></div>
           </div>
-          <div class="desc" style="margin:10px 0 0;">Tick your shift in order - no skipping. It saves automatically. Each day's list runs from 7am to 7am.</div>
+          <div class="desc" style="margin:10px 0 0;">Tick your shift in order - no skipping. It saves automatically.</div>
           <div class="desc" id="pbProgress" style="margin:4px 0;"></div>
           <div id="pbWarn" class="pb-warn" style="display:none;" role="alert"></div>
           <div id="pbList"></div>
@@ -8173,14 +8173,8 @@ function roomsSaveAllFacilityFlags_(){
 
     function pbDate_(){
       var el = document.getElementById('pbDate');
-      if(!pbDatePicked || !el.value) el.value = pbShiftDay_();
+      if(!pbDatePicked || !el.value) el.value = cnToday_();
       return el.value;
-    }
-
-    // The checklist day runs 7am to 7am, so the 11-7 shift stays on one list after midnight.
-    function pbShiftDay_(){
-      var d = new Date(Date.now() - 7 * 3600000);
-      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     }
 
     function pbKey_(){ return pbDate_() + '|' + cnActive; }
@@ -8292,6 +8286,12 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function pbTick_(box){
+      // the page was left open past midnight: show the new day's list before taking a tick
+      if(!pbDatePicked && document.getElementById('pbDate').value !== cnToday_()){
+        pbLoad_();
+        pbMsg_('It is a new day - the list changed to today. For last night, pick yesterday\'s date.', 'error');
+        return;
+      }
       var dept = cnActive, date = pbDate_(), key = pbKey_();
       var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
       var question = CN_QUESTIONS[dept][i];
@@ -8371,7 +8371,7 @@ function roomsSaveAllFacilityFlags_(){
         try { localStorage.setItem('pbName', nameEl.value); } catch(e){}
       });
       document.getElementById('pbDate').addEventListener('change', function(){
-        pbDatePicked = !!this.value && this.value !== pbShiftDay_();
+        pbDatePicked = !!this.value && this.value !== cnToday_();
         pbLoad_();
       });
       document.getElementById('pbList').addEventListener('change', function(e){
