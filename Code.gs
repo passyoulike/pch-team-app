@@ -2698,7 +2698,8 @@ function setPlaybookTick(data) {
   }
   var question = (data.question || '').toString();
   var all = cnQuestionsFromSheet_(cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID)));
-  if ((all.questions[key.dept] || []).indexOf(question) === -1) return { ok: false, error: 'That item changed. Please refresh.' };
+  var list = all.questions[key.dept] || [];
+  if (list.indexOf(question) === -1) return { ok: false, error: 'That item changed. Please refresh.' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -2713,6 +2714,22 @@ function setPlaybookTick(data) {
     if (column !== 'admin' && !checked && !isAdmin && item.admin && item[column]) return { ok: false, error: 'Admin already checked this item', item: item };
     // two people ticking the same box: the first name stays
     if (checked && item[column]) return { ok: true, item: item };
+    // a shift column has to be ticked in order - no skipping
+    if (checked && column !== 'admin') {
+      var saved = [];
+      var done = {};
+      for (var r = 1; r < rows.length; r++) {
+        if (pbText_(rows[r][0], 'yyyy-MM-dd') !== key.date || pbText_(rows[r][1]) !== key.dept) continue;
+        var one = pbItem_(rows[r]);
+        saved.push(one);
+        if (one[column]) done[one.q] = true;
+      }
+      var missing = [];
+      for (var n = 0; n < list.indexOf(question); n++) {
+        if (!done[list[n]]) missing.push(n + 1);
+      }
+      if (missing.length) return { ok: false, error: 'Do not skip. Tick item ' + missing[0] + ' first.', missing: missing, items: saved };
+    }
     item[column] = name;
     item[column + 'At'] = checked ? Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') : '';
     var rowNo = at === -1 ? sheet.getLastRow() + 1 : at + 1;
