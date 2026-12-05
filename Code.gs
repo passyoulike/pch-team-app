@@ -1013,18 +1013,26 @@ function setFacilityPhoto(data) {
   return replaceFacilityPhoto_(sheet, row, data.facility, data.photoBase64, data.photoFileName, data.photoMimeType);
 }
 
+// Room statuses; "Out of Order" is the old name for Maintenance.
+var ROOM_STATUSES_ = ['Occupied', 'Available', 'For Cleaning', 'Maintenance'];
+
+function roomStatusName_(v) {
+  var s = (v === null || v === undefined ? '' : v).toString().trim();
+  return s === 'Out of Order' ? 'Maintenance' : s;
+}
+
 function computeRoomsCensus_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Rooms');
-  if (!sheet) return { total: 0, available: 0, occupied: 0, outOfOrder: 0, flagged: [] };
+  if (!sheet) return { total: 0, available: 0, occupied: 0, forCleaning: 0, maintenance: 0, flagged: [] };
 
   ensureRoomsHeaders_(sheet);
 
   var lastRow = sheet.getLastRow();
-  if (lastRow < 2) return { total: 0, available: 0, occupied: 0, outOfOrder: 0, flagged: [] };
+  if (lastRow < 2) return { total: 0, available: 0, occupied: 0, forCleaning: 0, maintenance: 0, flagged: [] };
 
   var values = sheet.getRange(2, 1, lastRow - 1, 15).getValues();
-  var total = 0, available = 0, occupied = 0, outOfOrder = 0;
+  var total = 0, available = 0, occupied = 0, forCleaning = 0, maintenance = 0;
   var flagged = [];
   var seen = {};
 
@@ -1039,11 +1047,12 @@ function computeRoomsCensus_() {
     seen[key] = true;
     total++;
 
-    var status = row[2] ? row[2].toString() : '';
+    var status = roomStatusName_(row[2]);
 
     if (status === 'Available') available++;
     else if (status === 'Occupied') occupied++;
-    else if (status === 'Out of Order') outOfOrder++;
+    else if (status === 'For Cleaning') forCleaning++;
+    else if (status === 'Maintenance') maintenance++;
 
     var alerts = [];
     FACILITY_NAMES_.forEach(function(name) {
@@ -1056,7 +1065,7 @@ function computeRoomsCensus_() {
       }
     });
 
-    if (status === 'Out of Order' || alerts.length > 0) {
+    if (status === 'Maintenance' || alerts.length > 0) {
       flagged.push({
         type: type,
         bed: bed,
@@ -1066,7 +1075,7 @@ function computeRoomsCensus_() {
     }
   }
 
-  return { total: total, available: available, occupied: occupied, outOfOrder: outOfOrder, flagged: flagged };
+  return { total: total, available: available, occupied: occupied, forCleaning: forCleaning, maintenance: maintenance, flagged: flagged };
 }
 
 function sendRoomsCensusReport() {
@@ -1098,7 +1107,8 @@ function sendRoomsCensusReport() {
   body += '<p><strong>Total Rooms:</strong> ' + census.total + '</p>';
   body += '<p><strong>Available:</strong> ' + census.available + '</p>';
   body += '<p><strong>Occupied:</strong> ' + census.occupied + '</p>';
-  body += '<p><strong>Out of Order:</strong> ' + census.outOfOrder + '</p>';
+  body += '<p><strong>For Cleaning:</strong> ' + census.forCleaning + '</p>';
+  body += '<p><strong>Maintenance:</strong> ' + census.maintenance + '</p>';
 
   if (census.flagged.length > 0) {
     body += '<h3>Rooms Needing Attention</h3><ul>';
@@ -1230,7 +1240,7 @@ function getRoomsBoard() {
     var room = {
       type: row[0].toString(),
       bed: row[1].toString(),
-      status: row[2] ? row[2].toString() : ''
+      status: roomStatusName_(row[2])
     };
     FACILITY_NAMES_.forEach(function(name) {
       var f = FACILITY_FIELDS_[name];
@@ -1271,8 +1281,8 @@ function updateRoomStatusOnly(data) {
 
   ensureRoomsHeaders_(sheet);
 
-  var status = (data.status || '').toString();
-  if (['Available', 'Occupied', 'Out of Order'].indexOf(status) === -1) throw new Error('Invalid status');
+  var status = roomStatusName_(data.status);
+  if (ROOM_STATUSES_.indexOf(status) === -1) throw new Error('Invalid status');
 
   var row = findRoomRowIndex_(sheet, data.roomType, data.bed);
   if (row === -1) throw new Error('Room not found');

@@ -1150,6 +1150,21 @@
       border-color:#fca5a5;
     }
 
+    select.inline-status-select.room-st-occupied, .day-badge.room-st-occupied, .room-legend i.room-st-occupied{ background:#DC2626; color:#ffffff; border-color:#DC2626; }
+    select.inline-status-select.room-st-available, .day-badge.room-st-available, .room-legend i.room-st-available{ background:#16A34A; color:#ffffff; border-color:#16A34A; }
+    select.inline-status-select.room-st-cleaning, .day-badge.room-st-cleaning, .room-legend i.room-st-cleaning{ background:#F59E0B; color:#1f2937; border-color:#F59E0B; }
+    select.inline-status-select.room-st-maintenance, .day-badge.room-st-maintenance, .room-legend i.room-st-maintenance{ background:#64748B; color:#ffffff; border-color:#64748B; }
+    select.inline-status-select[class*="room-st-"]{ font-weight:700; }
+    .census-tile.room-count{ border-top:6px solid; }
+    .census-tile.room-count.room-st-occupied{ border-top-color:#DC2626; }
+    .census-tile.room-count.room-st-available{ border-top-color:#16A34A; }
+    .census-tile.room-count.room-st-cleaning{ border-top-color:#F59E0B; }
+    .census-tile.room-count.room-st-maintenance{ border-top-color:#64748B; }
+    .room-legend{ flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+    .room-legend > div{ display:flex; align-items:center; gap:8px; font-size:11px; color:#4b5563; line-height:1.35; }
+    .room-legend i{ flex:0 0 22px; height:22px; border-radius:6px; }
+    .room-legend strong{ display:block; font-size:11.5px; color:#111827; text-transform:uppercase; }
+
     .room-type-group{
       margin-bottom:4px;
     }
@@ -3144,9 +3159,9 @@
       var d = brData;
       if(d.rooms){
         var beds = d.rooms;
-        var by = function(st){ return beds.filter(function(r){ return (r.status || '').trim() === st; }); };
+        var by = function(st){ return beds.filter(function(r){ return roomStatusName_(r.status) === st; }); };
         f.rooms = {
-          total: beds.length, occupied: by('Occupied').length, available: by('Available').length, out: by('Out of Order'),
+          total: beds.length, occupied: by('Occupied').length, available: by('Available').length, out: by('Maintenance'), cleaning: by('For Cleaning'),
           types: brCount_(beds, function(r){ return r.type.trim(); }).map(function(t){
             return { label: t.label, total: t.value, occupied: beds.filter(function(r){ return r.type.trim() === t.label && r.status === 'Occupied'; }).length };
           }),
@@ -3284,7 +3299,8 @@
 
       var flags = [];
       var names = function(list){ return list.slice(0, 4).map(escapeHtml_).join(', ') + (list.length > 4 ? ' and ' + (list.length - 4) + ' more' : ''); };
-      if(r && r.out.length) flags.push('<strong>' + r.out.length + ' bed(s) out of order:</strong> ' + names(r.out.map(function(x){ return x.type.trim() + ' ' + x.bed; })));
+      if(r && r.out.length) flags.push('<strong>' + r.out.length + ' bed(s) under maintenance:</strong> ' + names(r.out.map(function(x){ return x.type.trim() + ' ' + x.bed; })));
+      if(r && r.cleaning.length) flags.push('<strong>' + r.cleaning.length + ' bed(s) waiting for cleaning:</strong> ' + names(r.cleaning.map(function(x){ return x.type.trim() + ' ' + x.bed; })));
       if(r && r.defects.length) flags.push('<strong>' + r.defects.length + ' room defect(s) open:</strong> ' + names(r.defects));
       if(t && t.open) flags.push('<strong>' + t.open + ' ticket(s) pending</strong>' + (t.oldest ? ', oldest dated ' + escapeHtml_(t.oldest.slice(0, 10)) : ''));
       if(ph && ph.bad) flags.push('<strong>' + ph.bad + ' Philhealth call out(s) not yet compliant</strong>');
@@ -4521,19 +4537,7 @@
           roomStatusReportLoaded = true;
           rooms = rooms || [];
 
-          var total = rooms.length;
-          var available = 0, occupied = 0, outOfOrder = 0;
-          rooms.forEach(function(r){
-            if(r.status === 'Available') available++;
-            else if(r.status === 'Occupied') occupied++;
-            else if(r.status === 'Out of Order') outOfOrder++;
-          });
-          var censusHtml = '';
-          censusHtml += '<div class="census-tile census-occupied"><div class="census-count">' + occupied + '</div><div class="census-label">Occupied</div></div>';
-          censusHtml += '<div class="census-tile census-available"><div class="census-count">' + available + '</div><div class="census-label">Available</div></div>';
-          censusHtml += '<div class="census-tile census-outoforder"><div class="census-count">' + outOfOrder + '</div><div class="census-label">Out of Order</div></div>';
-          censusHtml += '<div class="census-tile"><div class="census-count">' + total + '</div><div class="census-label">Total Rooms</div></div>';
-          censusEl.innerHTML = censusHtml;
+          censusEl.innerHTML = roomCensusHtml_(rooms);
 
           if(rooms.length === 0){
             boardEl.innerHTML = '<div class="desc" style="padding:0 4px;">No room data yet.</div>';
@@ -4549,8 +4553,8 @@
           types.forEach(function(t){
             boardHtml += '<div class="room-type-group"><div class="room-type-heading">' + t + '</div>';
             rooms.filter(function(r){ return r.type === t; }).forEach(function(r){
-              var status = r.status || 'Unset';
-              var statusClass = status === 'Available' ? 'status-available' : (status === 'Occupied' ? 'status-occupied' : (status === 'Out of Order' ? 'status-unavailable' : ''));
+              var status = roomStatusName_(r.status) || 'Unset';
+              var statusClass = statusSelectClass(status);
               boardHtml += '<div class="room-row"><span>' + r.bed + '</span><span>';
               boardHtml += '<span class="day-badge ' + statusClass + '">' + status + '</span> ';
               boardHtml += alertBadgeHtml(r);
@@ -5543,11 +5547,42 @@ function roomsSaveAllFacilityFlags_(){
       return '<div class="report-others"><strong>Video:</strong> <a href="' + escapeJs_(raw).replace(/"/g,'&quot;') + '" target="_blank" rel="noopener">' + escapeJs_(raw) + '</a></div>';
     }
 
+    function roomStatusList_(){
+      return [
+        { name: 'Occupied', key: 'occupied', color: '#DC2626', text: '#ffffff', note: 'Room or bed currently in use' },
+        { name: 'Available', key: 'available', color: '#16A34A', text: '#ffffff', note: 'Ready for patient admission' },
+        { name: 'For Cleaning', key: 'cleaning', color: '#F59E0B', text: '#1f2937', note: 'Patient discharged; cleaning pending' },
+        { name: 'Maintenance', key: 'maintenance', color: '#64748B', text: '#ffffff', note: 'Temporarily unavailable' }
+      ];
+    }
+
+    // "Out of Order" is the old name for Maintenance.
+    function roomStatusName_(status){
+      var s = (status || '').trim();
+      return s === 'Out of Order' ? 'Maintenance' : s;
+    }
+
+    function roomStatusInfo_(status){
+      var name = roomStatusName_(status);
+      return roomStatusList_().filter(function(x){ return x.name === name; })[0] || null;
+    }
+
+    function roomCensusHtml_(rooms){
+      var tiles = roomStatusList_().map(function(x){
+        var n = rooms.filter(function(r){ return roomStatusName_(r.status) === x.name; }).length;
+        return '<div class="census-tile room-count room-st-' + x.key + '"><div class="census-count">' + n + '</div><div class="census-label">' + x.name + '</div></div>';
+      }).join('');
+      return tiles + '<div class="census-tile"><div class="census-count">' + rooms.length + '</div><div class="census-label">Total Rooms</div></div>' +
+        '<div class="room-legend">' + roomStatusList_().map(function(x){
+          return '<div><i class="room-st-' + x.key + '"></i><span><strong>' + x.name + '</strong>' + x.note + '</span></div>';
+        }).join('') + '</div>';
+    }
+
     function buildStatusOptionsHtml(current){
-      var statuses = ['Available', 'Occupied', 'Out of Order'];
-      var html = '<option value="" disabled' + (!current ? ' selected' : '') + '>Select Status</option>';
-      statuses.forEach(function(s){
-        html += '<option value="' + s + '"' + (current === s ? ' selected' : '') + '>' + s + '</option>';
+      var now = roomStatusName_(current);
+      var html = '<option value="" disabled' + (!now ? ' selected' : '') + '>Select Status</option>';
+      roomStatusList_().forEach(function(x){
+        html += '<option value="' + x.name + '" style="background:' + x.color + ';color:' + x.text + ';"' + (now === x.name ? ' selected' : '') + '>' + x.name + '</option>';
       });
       return html;
     }
@@ -5573,10 +5608,8 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function statusSelectClass(status){
-      if(status === 'Available') return 'select-available';
-      if(status === 'Occupied') return 'select-occupied';
-      if(status === 'Out of Order') return 'select-outoforder';
-      return '';
+      var info = roomStatusInfo_(status);
+      return info ? 'room-st-' + info.key : '';
     }
 
     function updateInlineStatus(selectEl, roomType, bed){
@@ -5601,19 +5634,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function renderCensus(){
       var container = document.getElementById('roomsCensusStats');
-      var total = roomsData.length;
-      var available = 0, occupied = 0, outOfOrder = 0;
-      roomsData.forEach(function(r){
-        if(r.status === 'Available') available++;
-        else if(r.status === 'Occupied') occupied++;
-        else if(r.status === 'Out of Order') outOfOrder++;
-      });
-      var html = '';
-      html += '<div class="census-tile census-occupied"><div class="census-count">' + occupied + '</div><div class="census-label">Occupied</div></div>';
-      html += '<div class="census-tile census-available"><div class="census-count">' + available + '</div><div class="census-label">Available</div></div>';
-      html += '<div class="census-tile census-outoforder"><div class="census-count">' + outOfOrder + '</div><div class="census-label">Out of Order</div></div>';
-      html += '<div class="census-tile"><div class="census-count">' + total + '</div><div class="census-label">Total Rooms</div></div>';
-      container.innerHTML = html;
+      container.innerHTML = roomCensusHtml_(roomsData);
     }
 
     function submitFacilityCheck(facility){
