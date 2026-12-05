@@ -204,6 +204,15 @@
       box-shadow:0 4px 14px rgba(14,116,144,0.25);
     }
 
+    #mainTabs .tab-btn.tab-off{ display:none; }
+    #mainTabs .tab-btn.tab-faded{ opacity:0.45; border:1px dashed #6b7280; }
+    .admin-tab-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #eef0f3; }
+    .admin-tab-name{ flex:0 0 130px; font-weight:700; font-size:13px; }
+    .admin-tab-row input[type="text"]{ flex:1 1 160px; width:auto; margin:0; }
+    .admin-tab-hide{ display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; }
+    .admin-tab-hide input{ width:18px; height:18px; margin:0; }
+    .admin-reset-btn{ display:block; margin:10px auto 0; background:none; border:none; color:#0e7490; font-weight:700; font-size:12.5px; cursor:pointer; text-decoration:underline; }
+
     .tab-panel{
       display:none;
     }
@@ -1678,7 +1687,7 @@
       <button class="tab-btn active" data-tab="rooms" onclick="switchTab('rooms')">Census</button>
       <button class="tab-btn" data-tab="home" onclick="switchTab('home')">Links</button>
       <button class="tab-btn" data-tab="request" onclick="switchTab('request')">TICKET</button>
-      <a class="tab-btn" href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">REQUEST</a>
+      <a class="tab-btn" data-tab="reqlink" href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">REQUEST</a>
       <button class="tab-btn" data-tab="endorsement" onclick="switchTab('endorsement')">ENDORSE</button>
       <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Attendance</button>
       <button class="tab-btn" data-tab="hr" onclick="switchTab('hr')">HR</button>
@@ -1691,7 +1700,9 @@
       <button class="tab-btn" data-tab="chiefnurse" onclick="switchTab('chiefnurse')">Chief Nurse</button>
       <button class="tab-btn" data-tab="cnreport" onclick="switchTab('cnreport')">CN Report</button>
       <button class="tab-btn" data-tab="dash" onclick="switchTab('dash')">Dash</button>
+      <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
     </div>
+    <div id="tabSettingsData" hidden data-json="<?= tabSettingsJson ?>"></div>
 
     <!-- HOME TAB -->
     <div class="tab-panel" id="tab-home">
@@ -2138,6 +2149,33 @@
         <input type="password" id="pptLoginPass" autocomplete="off">
         <button class="submit-btn" id="pptLoginBtn" type="button" onclick="pptLogin_()">Login</button>
         <div class="status-msg" id="pptLoginMsg"></div>
+      </div>
+
+    </div>
+
+    <!-- ADMIN TAB -->
+    <div class="tab-panel" id="tab-admin">
+
+      <div class="section-label" style="margin-top:0;">Admin</div>
+
+      <div id="adminLoginCard" class="form-card">
+        <div class="section-label" style="margin-top:0;">Admin Login</div>
+        <div class="desc" style="padding:0 4px 8px;">Admin login is needed to rename or hide tabs.</div>
+        <div class="field-label">Username</div>
+        <input type="text" id="adminLoginUser" autocomplete="off">
+        <div class="field-label">Password</div>
+        <input type="password" id="adminLoginPass" autocomplete="off">
+        <button class="submit-btn" id="adminLoginBtn" type="button" onclick="adminTabLogin_()">Login</button>
+        <div class="status-msg" id="adminLoginMsg"></div>
+      </div>
+
+      <div id="adminTabsCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Manage Tabs</div>
+        <div class="desc" style="padding:0 4px 8px;">Type a new name (leave blank to keep the original) or tick Hide, then Save. Changes apply to everyone when they open or reload the app. Hidden tabs still show faded to you while logged in. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+        <div id="adminTabList"></div>
+        <button class="submit-btn" id="adminSaveBtn" type="button" onclick="adminTabSave_()">Save</button>
+        <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original names and show all</button>
+        <div class="status-msg" id="adminTabMsg"></div>
       </div>
 
     </div>
@@ -2860,6 +2898,9 @@
       }
       if(tab === 'ppt'){
         pptOpen_();
+      }
+      if(tab === 'admin'){
+        adminTabOpen_();
       }
       if(tab === 'doh'){
         dohOpen_();
@@ -6464,6 +6505,7 @@ function roomsSaveAllFacilityFlags_(){
       roomsApplyAuth_();
       pptApplyAuth_();
       attApplyAuth_();
+      adminApplyAuth_();
       if(authed && !cnEditDirty) cnEditLoad_();
       if(authed !== cnLastAuthed){
         cnLastAuthed = authed;
@@ -7862,6 +7904,161 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('pptAddCard').addEventListener('keydown', function(e){
         if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); pptAdd_(); }
       });
+    })();
+
+    // ----- Admin tab: rename / hide the main tabs -----
+    var tabSettings = {};
+    var tabEditDirty = false;
+
+    function tabButtons_(){
+      return Array.prototype.filter.call(document.querySelectorAll('#mainTabs .tab-btn'), function(b){
+        return b.getAttribute('data-tab') !== 'admin';
+      });
+    }
+
+    function tabsApply_(){
+      var admin = cnHasToken_();
+      var activeGone = false;
+      tabButtons_().forEach(function(btn){
+        var s = tabSettings[btn.getAttribute('data-tab')] || {};
+        btn.textContent = s.label || btn.getAttribute('data-default');
+        btn.classList.toggle('tab-off', !!s.hidden && !admin);
+        btn.classList.toggle('tab-faded', !!s.hidden && admin);
+        if(s.hidden && !admin && btn.classList.contains('active')) activeGone = true;
+      });
+      if(activeGone){
+        var next = tabButtons_().filter(function(b){
+          return b.tagName === 'BUTTON' && !b.classList.contains('tab-off');
+        })[0];
+        switchTab(next ? next.getAttribute('data-tab') : 'admin');
+      }
+    }
+
+    function adminTabMsg_(text, cls){
+      var el = document.getElementById('adminTabMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function adminTabRender_(){
+      var box = document.getElementById('adminTabList');
+      box.innerHTML = '';
+      tabButtons_().forEach(function(btn){
+        var key = btn.getAttribute('data-tab');
+        var def = btn.getAttribute('data-default');
+        var s = tabSettings[key] || {};
+        var row = document.createElement('div');
+        row.className = 'admin-tab-row';
+        row.setAttribute('data-key', key);
+        var name = document.createElement('div');
+        name.className = 'admin-tab-name';
+        name.textContent = def;
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 30;
+        input.autocomplete = 'off';
+        input.placeholder = def;
+        input.value = s.label || '';
+        input.setAttribute('aria-label', 'New name for ' + def);
+        var lab = document.createElement('label');
+        lab.className = 'admin-tab-hide';
+        var chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = !!s.hidden;
+        lab.appendChild(chk);
+        lab.appendChild(document.createTextNode('Hide'));
+        input.oninput = chk.onchange = function(){ tabEditDirty = true; adminTabMsg_('Not saved yet.'); };
+        row.appendChild(name);
+        row.appendChild(input);
+        row.appendChild(lab);
+        box.appendChild(row);
+      });
+    }
+
+    function adminApplyAuth_(){
+      var admin = cnHasToken_();
+      var card = document.getElementById('adminLoginCard');
+      if(!card) return;
+      card.style.display = admin ? 'none' : 'block';
+      document.getElementById('adminTabsCard').style.display = admin ? 'block' : 'none';
+      if(!admin){ tabEditDirty = false; adminTabMsg_(''); }
+      else if(!tabEditDirty) adminTabRender_();
+      tabsApply_();
+    }
+
+    function adminTabLogin_(){
+      adminLogin_({ user: 'adminLoginUser', pass: 'adminLoginPass', msg: 'adminLoginMsg', btn: 'adminLoginBtn' }, function(){ adminTabOpen_(); });
+    }
+
+    function tabsFetch_(){
+      return cnRun_('getTabSettings', null, 30000).then(function(res){
+        if(res && res.ok){
+          tabSettings = res.tabs || {};
+          tabsApply_();
+          if(cnHasToken_() && !tabEditDirty) adminTabRender_();
+        }
+      }).catch(function(){});
+    }
+
+    function adminTabOpen_(){
+      cnAuthReady.then(function(){
+        adminApplyAuth_();
+        tabsFetch_();
+      });
+    }
+
+    function adminTabReset_(){
+      document.querySelectorAll('#adminTabList .admin-tab-row').forEach(function(row){
+        row.querySelector('input[type="text"]').value = '';
+        row.querySelector('input[type="checkbox"]').checked = false;
+      });
+      tabEditDirty = true;
+      adminTabMsg_('Tap Save to apply.');
+    }
+
+    function adminTabSave_(){
+      var tabs = {};
+      document.querySelectorAll('#adminTabList .admin-tab-row').forEach(function(row){
+        tabs[row.getAttribute('data-key')] = {
+          label: row.querySelector('input[type="text"]').value.trim(),
+          hidden: row.querySelector('input[type="checkbox"]').checked
+        };
+      });
+      var btn = document.getElementById('adminSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      adminTabMsg_('');
+      cnRun_('saveTabSettings', { token: cnToken, tabs: tabs }, 30000).then(function(res){
+        btn.disabled = false; btn.textContent = 'Save';
+        if(res && res.ok){
+          tabSettings = res.tabs || {};
+          tabEditDirty = false;
+          adminTabRender_();
+          tabsApply_();
+          adminTabMsg_('Saved.', 'success');
+        } else if(res && res.error === 'LOGIN_REQUIRED'){
+          cnClearToken_();
+          cnApplyAuth_();
+          var m = document.getElementById('adminLoginMsg');
+          m.textContent = 'Your session expired. Please log in again, then Save.';
+          m.className = 'status-msg error';
+        } else {
+          adminTabMsg_((res && res.error) || 'Could not save.', 'error');
+        }
+      }).catch(function(){
+        btn.disabled = false; btn.textContent = 'Save';
+        adminTabMsg_('Could not save. Check your connection and try again.', 'error');
+      });
+    }
+
+    (function tabsBoot_(){
+      tabButtons_().forEach(function(btn){ btn.setAttribute('data-default', btn.textContent.trim()); });
+      var holder = document.getElementById('tabSettingsData');
+      try { tabSettings = JSON.parse(holder.getAttribute('data-json') || '{}') || {}; } catch(e){ tabSettings = {}; }
+      tabsApply_();
+      document.getElementById('adminLoginCard').addEventListener('keydown', function(e){
+        if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); adminTabLogin_(); }
+      });
+      cnAuthReady.then(function(){ adminApplyAuth_(); });
     })();
 
     function updateHeaderClock(){

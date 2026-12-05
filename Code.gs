@@ -29,6 +29,7 @@ function doGet(e) {
   template.policyOptions = getPolicyOptions();
   template.departmentOptions = getDepartmentOptions();
   template.payrollUrl = getPayrollUrl();
+  template.tabSettingsJson = JSON.stringify(readTabSettings_());
   return template.evaluate()
   .setTitle('app.pch.hospital')
   .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -2265,6 +2266,43 @@ function ensureDohSheet_(ss) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ----- Admin tab: rename / hide the main tabs -----
+const TAB_SETTINGS_PROP_ = 'TAB_SETTINGS';
+
+function cleanTabSettings_(tabs) {
+  var out = {};
+  if (!tabs || typeof tabs !== 'object') return out;
+  Object.keys(tabs).slice(0, 60).forEach(function (key) {
+    if (!/^[a-z]{2,30}$/.test(key) || key === 'admin') return;
+    var t = tabs[key] || {};
+    var label = String(t.label || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    var hidden = t.hidden === true;
+    if (label || hidden) out[key] = { label: label, hidden: hidden };
+  });
+  return out;
+}
+
+function readTabSettings_() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(TAB_SETTINGS_PROP_);
+    return raw ? cleanTabSettings_(JSON.parse(raw)) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function getTabSettings() {
+  return { ok: true, tabs: readTabSettings_() };
+}
+
+function saveTabSettings(data) {
+  if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  if (!data.tabs || typeof data.tabs !== 'object') return { ok: false, error: 'Nothing to save' };
+  var tabs = cleanTabSettings_(data.tabs);
+  PropertiesService.getScriptProperties().setProperty(TAB_SETTINGS_PROP_, JSON.stringify(tabs));
+  return { ok: true, tabs: tabs };
 }
 
 function cnTokenUser_(token) {
