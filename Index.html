@@ -1160,6 +1160,16 @@
     .census-tile.room-count.room-st-available{ border-top-color:#16A34A; }
     .census-tile.room-count.room-st-cleaning{ border-top-color:#F59E0B; }
     .census-tile.room-count.room-st-maintenance{ border-top-color:#64748B; }
+    .weng-card{ flex:1 1 100%; background:#fff; border:1px solid #e5e7eb; border-left:6px solid #0e7490; border-radius:14px; padding:12px 14px; }
+    .weng-card.weng-open{ border-left-color:#DC2626; background:#fef2f2; }
+    .weng-head{ display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .weng-title{ font-size:15px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:#111827; }
+    .weng-sub{ font-size:11.5px; color:#6b7280; }
+    .weng-count{ font-size:30px; font-weight:800; color:#0e7490; line-height:1; }
+    .weng-open .weng-count{ color:#b91c1c; }
+    .weng-card ul{ margin:8px 0 0; padding-left:18px; font-size:12.5px; line-height:1.6; color:#374151; }
+    .weng-none{ margin-top:6px; font-size:12px; color:#6b7280; }
+    .weng-btn{ margin-top:8px; border:1px solid #0e7490; background:#fff; color:#0e7490; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; }
     .room-legend{ flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
     .room-legend > div{ display:flex; align-items:center; gap:8px; font-size:11px; color:#4b5563; line-height:1.35; }
     .room-legend i{ flex:0 0 22px; height:22px; border-radius:6px; }
@@ -5421,7 +5431,7 @@ function roomsSaveAllFacilityFlags_(){
         if(schedIsAdmin){
           html += '<input type="text" class="inline-remarks-input" value="' + (r[remarksKey] ? String(r[remarksKey]).replace(/"/g, '&quot;') : '') + '" placeholder="Feedback / remarks" onchange="updateFacilityFeedback(this, \'' + facility + '\', \'' + escapeJs_(t) + '\', \'' + escapeJs_(r.bed) + '\')">';
         } else if(hasIssue){
-          html += '<span class="day-badge">' + r[remarksKey] + '</span>';
+          html += '<span class="day-badge">' + escapeHtml_(r[remarksKey]) + '</span>';
         }
         if(resolved){
           if(r[dateKey]) html += '<span class="desc" style="margin:0;">Reported: ' + r[dateKey] + '</span>';
@@ -5567,6 +5577,29 @@ function roomsSaveAllFacilityFlags_(){
       return roomStatusList_().filter(function(x){ return x.name === name; })[0] || null;
     }
 
+    // Open aircon reports, for Sir Weng.
+    function airconReportsHtml_(rooms){
+      var list = rooms.filter(function(r){ return roomFlagDefect_(r, 'Aircon'); });
+      var h = '<div class="weng-card' + (list.length ? ' weng-open' : '') + '"><div class="weng-head"><div><div class="weng-title">Sir Weng</div><div class="weng-sub">Aircon reports to attend to</div></div><div class="weng-count">' + list.length + '</div></div>';
+      if(list.length){
+        h += '<ul>' + list.map(function(r){
+          var days = r.aircon_date ? daysSince_(r.aircon_date) : null;
+          var when = days === null ? '' : (days === 0 ? 'reported today' : 'reported ' + days + ' day' + (days === 1 ? '' : 's') + ' ago');
+          var note = [r.aircon_remarks || '', when].filter(function(x){ return x; }).join(' - ');
+          return '<li><strong>' + escapeHtml_(r.type.trim() + ' - ' + r.bed) + '</strong>' + (note ? ': ' + escapeHtml_(note) : '') + '</li>';
+        }).join('') + '</ul>';
+        h += '<button type="button" class="weng-btn" onclick="airconReportsOpen_()">Open Aircon Issue</button>';
+      } else {
+        h += '<div class="weng-none">No aircon reports.</div>';
+      }
+      return h + '</div>';
+    }
+
+    function airconReportsOpen_(){
+      switchTab('rooms');
+      switchCensusSubTab('Aircon');
+    }
+
     function roomCensusHtml_(rooms){
       var tiles = roomStatusList_().map(function(x){
         var n = rooms.filter(function(r){ return roomStatusName_(r.status) === x.name; }).length;
@@ -5575,7 +5608,7 @@ function roomsSaveAllFacilityFlags_(){
       return tiles + '<div class="census-tile"><div class="census-count">' + rooms.length + '</div><div class="census-label">Total Rooms</div></div>' +
         '<div class="room-legend">' + roomStatusList_().map(function(x){
           return '<div><i class="room-st-' + x.key + '"></i><span><strong>' + x.name + '</strong>' + x.note + '</span></div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>' + airconReportsHtml_(rooms);
     }
 
     function buildStatusOptionsHtml(current){
@@ -5596,7 +5629,7 @@ function roomsSaveAllFacilityFlags_(){
         if(remarks && status !== 'Resolved'){
           var dateVal = r[key + '_date'];
           var days = daysSince_(dateVal);
-          html += '<span class="day-badge status-unavailable">' + facility + ': ' + remarks + '</span> ';
+          html += '<span class="day-badge status-unavailable">' + facility + ': ' + escapeHtml_(remarks) + '</span> ';
           if(days !== null){
             html += '<span class="desc" style="margin:0;">Reported: ' + (days === 0 ? 'Today' : (days + ' day' + (days === 1 ? '' : 's') + ' ago')) + '</span> ';
           } else if(dateVal){
