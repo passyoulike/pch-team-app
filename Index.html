@@ -269,6 +269,8 @@
     .pb-warn{ background:#fef2f2; border:1px solid #fca5a5; color:#b91c1c; border-radius:10px; padding:9px 12px; margin:6px 0; font-size:12.5px; line-height:1.5; }
     .pb-missed{ background:#fef2f2; border-radius:8px; outline:2px solid #dc2626; }
     .pb-missed .pb-who{ color:#b91c1c; font-weight:800; }
+    .pb-group{ margin:18px 0 2px; padding-top:12px; border-top:3px solid #0e7490; }
+    .pb-picked{ background:#0e7490 !important; color:#fff !important; }
     .pb-lbl{ display:none; font-size:11px; font-weight:800; color:#0e7490; }
     @media (max-width:600px){
       .pb-row{ grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -2080,7 +2082,6 @@
           <button class="tab-btn active" data-subtab="ER" onclick="switchCnSubTab('ER')">ER</button>
           <button class="tab-btn" data-subtab="Nurse Station" onclick="switchCnSubTab('Nurse Station')">Nurse Station</button>
           <button class="tab-btn" data-subtab="Room Round" onclick="switchCnSubTab('Room Round')">Room Round</button>
-          <button class="tab-btn" data-subtab="Bedside" onclick="switchCnSubTab('Bedside')">Bedside</button>
         </div>
 
         <div class="form-card" id="pbCard" style="margin-bottom:16px;">
@@ -2098,6 +2099,11 @@
         </div>
 
         <button type="button" class="cn-remark-btn" id="pbRatingBtn" style="display:none; margin-bottom:10px;" onclick="pbToggleRating_()"></button>
+
+        <div id="pbRatingPick" style="display:none; gap:8px; margin-bottom:10px;">
+          <button type="button" class="cn-remark-btn" data-rate="Nurse Station" onclick="switchCnSubTab('Nurse Station')">Nurse Station</button>
+          <button type="button" class="cn-remark-btn" data-rate="Bedside" onclick="switchCnSubTab('Bedside')">Nurse Assistant</button>
+        </div>
 
         <div class="form-card" id="cnForm" style="display:none;">
           <div class="desc" style="padding:0 4px;">Loading checklist...</div>
@@ -2122,7 +2128,7 @@
             <option value="ER">ER</option>
             <option value="Nurse Station">Nurse Station</option>
             <option value="Room Round">Room Round</option>
-            <option value="Bedside">Bedside</option>
+            <option value="Bedside">Nurse Assistant</option>
           </select>
           <div id="cnEditList"></div>
           <div class="cn-edit-actions">
@@ -6215,9 +6221,11 @@ function roomsSaveAllFacilityFlags_(){
 
     function switchCnSubTab(sub){
       cnActive = sub;
+      var tab = sub === 'Bedside' ? 'Nurse Station' : sub;
       document.querySelectorAll('#cnSubTabs .tab-btn').forEach(function(btn){
-        btn.classList.toggle('active', btn.getAttribute('data-subtab') === sub);
+        btn.classList.toggle('active', btn.getAttribute('data-subtab') === tab);
       });
+      pbApplyAuth_();
       pbLoad_();
       cnLoadState_(sub).then(function(){
         if(cnActive === sub) cnRender_();
@@ -6239,7 +6247,7 @@ function roomsSaveAllFacilityFlags_(){
       var dept = cnActive, st = cnState[dept], qs = CN_QUESTIONS[dept], ch = CN_CHOICES[dept];
       var h = '';
       if(!cnHasToken_()){
-        h += '<div class="section-label" style="margin:0 0 4px;">' + escapeHtml_(dept) + ' checklist</div>';
+        h += '<div class="section-label" style="margin:0 0 4px;">' + escapeHtml_(cnLabel_(dept)) + ' checklist</div>';
         h += '<div class="desc" style="margin:0 0 8px;">View only. The first choice of each question counts toward the score.</div>';
         qs.forEach(function(q, i){
           h += '<div class="cn-item"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
@@ -6254,7 +6262,7 @@ function roomsSaveAllFacilityFlags_(){
       h += '</select></div></div>';
       h += '<div class="field-label">Rounded by (optional)</div>';
       h += '<input type="text" data-cnfield="roundedBy" autocomplete="off" placeholder="Name" value="' + escapeHtml_(st.roundedBy) + '">';
-      h += '<div class="section-label" style="margin:18px 0 4px;">' + escapeHtml_(dept) + ' checklist</div>';
+      h += '<div class="section-label" style="margin:18px 0 4px;">' + escapeHtml_(cnLabel_(dept)) + ' rating round</div>';
       h += '<div class="desc" id="cnProgress" style="margin:0 0 4px;"></div>';
       qs.forEach(function(q, i){
         h += '<div class="cn-item" data-i="' + i + '">';
@@ -6771,8 +6779,8 @@ function roomsSaveAllFacilityFlags_(){
       });
       h += '<th>Average</th></tr></thead><tbody>';
       var overall = dates.map(function(){ return []; });
-      CN_DEPTS.forEach(function(dept){
-        h += '<tr><td>' + escapeHtml_(dept) + '</td>';
+      ['ER', 'Nurse Station', 'Bedside', 'Room Round'].forEach(function(dept){
+        h += '<tr><td>' + escapeHtml_(cnLabel_(dept)) + '</td>';
         var scores = [];
         dates.forEach(function(d, di){
           var c = byDate[d][dept];
@@ -6813,7 +6821,7 @@ function roomsSaveAllFacilityFlags_(){
       var p = date.split('-');
       var dt = new Date(+p[0], +p[1] - 1, +p[2]);
       var label = dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-      var h = '<div class="cn-detail-card"><div class="cn-detail-title">' + escapeHtml_(dept) + ' - ' + escapeHtml_(label) + ' - ' + Math.round(c.yes / c.total * 100) + '% (' + c.yes + ' of ' + c.total + ' Yes)</div>';
+      var h = '<div class="cn-detail-card"><div class="cn-detail-title">' + escapeHtml_(cnLabel_(dept)) + ' - ' + escapeHtml_(label) + ' - ' + Math.round(c.yes / c.total * 100) + '% (' + c.yes + ' of ' + c.total + ' Yes)</div>';
       c.rounds.forEach(function(r){
         var meta = [r.shift, r.room ? 'Room ' + r.room : '', r.roundedBy ? 'Rounded by ' + r.roundedBy : ''].filter(function(x){ return x; }).join(' - ');
         h += '<div class="cn-detail-round"><div class="cn-detail-meta">' + escapeHtml_(meta) + '</div>';
@@ -8177,7 +8185,18 @@ function roomsSaveAllFacilityFlags_(){
       return el.value;
     }
 
-    function pbKey_(){ return pbDate_() + '|' + cnActive; }
+    // Bedside is stored as its own list but shown inside Nurse Station as "Nurse Assistant".
+    function cnLabel_(dept){ return dept === 'Bedside' ? 'Nurse Assistant' : dept; }
+
+    function pbGroups_(){
+      return cnActive === 'Nurse Station' || cnActive === 'Bedside' ? ['Nurse Station', 'Bedside'] : [cnActive];
+    }
+
+    function pbKey_(dept){ return pbDate_() + '|' + dept; }
+
+    function pbShown_(key){
+      return pbGroups_().some(function(d){ return pbKey_(d) === key; });
+    }
 
     function pbMsg_(text, cls){
       var el = document.getElementById('pbMsg');
@@ -8206,11 +8225,14 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     // Lists every shift that was started but still has unticked items.
-    function pbWarn_(key, data){
+    function pbWarn_(){
       var el = document.getElementById('pbWarn');
-      var total = CN_QUESTIONS[key.split('|')[1]].length;
+      var groups = pbGroups_();
       var lines = [];
-      if(data){
+      groups.forEach(function(dept){
+        var key = pbKey_(dept);
+        if(!pbCache[key]) return;
+        var total = CN_QUESTIONS[dept].length;
         PB_COLUMNS.forEach(function(c){
           if(c.key === 'admin') return;
           var last = pbLastTick_(key, c.key);
@@ -8222,66 +8244,81 @@ function roomsSaveAllFacilityFlags_(){
             if(i < last) skipped.push(i + 1);
           }
           if(!left.length) return;
-          lines.push('&#9888; <strong>' + c.label + ' shift is not complete:</strong> ' + left.length + ' of ' + total + ' not ticked' +
+          lines.push('&#9888; <strong>' + (groups.length > 1 ? escapeHtml_(cnLabel_(dept)) + ', ' : '') + c.label + ' shift is not complete:</strong> ' + left.length + ' of ' + total + ' not ticked' +
             (skipped.length ? ' - <strong>SKIPPED item ' + skipped.join(', ') + '</strong>' : ' - next is item ' + left[0]) + '.');
         });
-      }
+      });
       el.innerHTML = lines.join('<br>');
       el.style.display = lines.length ? 'block' : 'none';
     }
 
-    function pbSkipAlert_(col, missing){
+    function pbRow_(dept, i){
+      var box = document.querySelector('#pbList input[data-dept="' + dept + '"][data-i="' + i + '"]');
+      return box ? box.closest('.pb-row') : null;
+    }
+
+    function pbSkipAlert_(dept, col, missing){
       var label = PB_COLUMNS.filter(function(c){ return c.key === col; })[0].label;
       var first = missing[0];
-      var row = document.querySelectorAll('#pbList .pb-row')[first];
+      var row = pbRow_(dept, first - 1);
       if(row) row.scrollIntoView({ block: 'center' });
-      alert('SKIPPED ITEM - ' + label + ' shift\n\nNot yet ticked: item ' + missing.join(', ') + '\n\nPlease tick item ' + first + ' first:\n' + CN_QUESTIONS[cnActive][first - 1]);
+      alert('SKIPPED ITEM - ' + cnLabel_(dept) + ', ' + label + ' shift\n\nNot yet ticked: item ' + missing.join(', ') + '\n\nPlease tick item ' + first + ' first:\n' + CN_QUESTIONS[dept][first - 1]);
     }
 
     function pbRender_(){
       var box = document.getElementById('pbList');
       if(!box) return;
-      var dept = cnActive, date = pbDate_(), key = pbKey_(), data = pbCache[key];
+      var groups = pbGroups_(), date = pbDate_();
       var admin = cnHasToken_();
-      document.getElementById('pbTitle').textContent = dept + ' checklist';
-      var qs = CN_QUESTIONS[dept];
-      var h = '<div class="pb-row pb-head"><div>Item</div>' + PB_COLUMNS.map(function(c){ return '<div class="pb-col">' + c.label + '</div>'; }).join('') + '</div>';
+      document.getElementById('pbTitle').textContent = cnLabel_(groups[0]) + ' checklist';
+      var head = '<div class="pb-row pb-head"><div>Item</div>' + PB_COLUMNS.map(function(c){ return '<div class="pb-col">' + c.label + '</div>'; }).join('') + '</div>';
       var count = { s1: 0, s2: 0, s3: 0, admin: 0 };
-      qs.forEach(function(q, i){
-        var it = (data && data[q]) || {};
-        h += '<div class="pb-row' + (it.admin ? ' pb-done' : '') + '"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
-        PB_COLUMNS.forEach(function(c){
-          var who = it[c.key] || '', when = it[c.key + 'At'] || '';
-          var pend = pbBusy[key + '|' + i + '|' + c.key];
-          var on = pend ? pend.checked : !!who;
-          if(on) count[c.key]++;
-          var skipped = data && !on && c.key !== 'admin' && i < pbLastTick_(key, c.key);
-          var off = !data || !!pend;
-          if(!admin) off = off || c.key === 'admin' || !pbStaffDateOk_(date) || (!!it.admin && !!who);
-          h += '<label class="pb-col' + (skipped ? ' pb-missed' : '') + '"><span class="pb-lbl">' + c.label + '</span><input type="checkbox" data-i="' + i + '" data-col="' + c.key + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="' + c.long + ' check for item ' + (i + 1) + (skipped ? ' - skipped' : '') + '">';
-          h += '<span class="pb-who">' + (pend ? 'saving...' : skipped ? 'SKIPPED' : escapeHtml_(who) + (when ? '<br>' + escapeHtml_(when.slice(11)) : '')) + '</span></label>';
+      var total = 0, loaded = true, h = '';
+      groups.forEach(function(dept, g){
+        var key = pbKey_(dept), data = pbCache[key], qs = CN_QUESTIONS[dept];
+        if(!data) loaded = false;
+        total += qs.length;
+        if(g > 0) h += '<div class="section-label pb-group">' + escapeHtml_(cnLabel_(dept)) + '</div>';
+        h += head;
+        qs.forEach(function(q, i){
+          var it = (data && data[q]) || {};
+          h += '<div class="pb-row' + (it.admin ? ' pb-done' : '') + '"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
+          PB_COLUMNS.forEach(function(c){
+            var who = it[c.key] || '', when = it[c.key + 'At'] || '';
+            var pend = pbBusy[key + '|' + i + '|' + c.key];
+            var on = pend ? pend.checked : !!who;
+            if(on) count[c.key]++;
+            var skipped = data && !on && c.key !== 'admin' && i < pbLastTick_(key, c.key);
+            var off = !data || !!pend;
+            if(!admin) off = off || c.key === 'admin' || !pbStaffDateOk_(date) || (!!it.admin && !!who);
+            h += '<label class="pb-col' + (skipped ? ' pb-missed' : '') + '"><span class="pb-lbl">' + c.label + '</span><input type="checkbox" data-dept="' + dept + '" data-i="' + i + '" data-col="' + c.key + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="' + escapeHtml_(cnLabel_(dept)) + ' ' + c.long + ' check for item ' + (i + 1) + (skipped ? ' - skipped' : '') + '">';
+            h += '<span class="pb-who">' + (pend ? 'saving...' : skipped ? 'SKIPPED' : escapeHtml_(who) + (when ? '<br>' + escapeHtml_(when.slice(11)) : '')) + '</span></label>';
+          });
+          h += '</div>';
         });
-        h += '</div>';
       });
       box.innerHTML = h;
-      pbWarn_(key, data);
-      document.getElementById('pbProgress').textContent = data ? PB_COLUMNS.map(function(c){ return c.label + ': ' + count[c.key] + '/' + qs.length; }).join('  |  ') : 'Loading ticks...';
+      pbWarn_();
+      document.getElementById('pbProgress').textContent = loaded ? PB_COLUMNS.map(function(c){ return c.label + ': ' + count[c.key] + '/' + total; }).join('  |  ') : 'Loading ticks...';
     }
 
     function pbLoad_(){
-      var dept = cnActive, date = pbDate_(), key = pbKey_();
+      var date = pbDate_();
       pbMsg_('');
       pbRender_();
-      cnRun_('getPlaybookChecks', { date: date, department: dept }, 30000).then(function(res){
-        if(!res || !res.ok) throw new Error((res && res.error) || 'Could not load');
-        var map = {};
-        res.items.forEach(function(it){ map[it.q] = it; });
-        pbCache[key] = map;
-        if(key === pbKey_()) pbRender_();
-      }).catch(function(){
-        if(key !== pbKey_()) return;
-        pbMsg_('Could not load the ticks. Check your connection, then tap Refresh.', 'error');
-        if(!pbCache[key]) document.getElementById('pbProgress').textContent = '';
+      pbGroups_().forEach(function(dept){
+        var key = pbKey_(dept);
+        cnRun_('getPlaybookChecks', { date: date, department: dept }, 30000).then(function(res){
+          if(!res || !res.ok) throw new Error((res && res.error) || 'Could not load');
+          var map = {};
+          res.items.forEach(function(it){ map[it.q] = it; });
+          pbCache[key] = map;
+          if(pbShown_(key)) pbRender_();
+        }).catch(function(){
+          if(!pbShown_(key)) return;
+          pbMsg_('Could not load the ticks. Check your connection, then tap Refresh.', 'error');
+          if(!pbCache[key]) document.getElementById('pbProgress').textContent = '';
+        });
       });
     }
 
@@ -8292,7 +8329,7 @@ function roomsSaveAllFacilityFlags_(){
         pbMsg_('It is a new day - the list changed to today. For last night, pick yesterday\'s date.', 'error');
         return;
       }
-      var dept = cnActive, date = pbDate_(), key = pbKey_();
+      var dept = box.getAttribute('data-dept'), date = pbDate_(), key = pbKey_(dept);
       var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
       var question = CN_QUESTIONS[dept][i];
       var checked = box.checked;
@@ -8310,7 +8347,7 @@ function roomsSaveAllFacilityFlags_(){
         if(missing.length){
           box.checked = false;
           pbMsg_('Do not skip. Tick item ' + missing[0] + ' first.', 'error');
-          pbSkipAlert_(col, missing);
+          pbSkipAlert_(dept, col, missing);
           return;
         }
       }
@@ -8332,7 +8369,7 @@ function roomsSaveAllFacilityFlags_(){
         pbRender_();
         if(res && res.missing){
           pbMsg_(res.error, 'error');
-          if(key === pbKey_()) pbSkipAlert_(col, res.missing);
+          if(pbShown_(key)) pbSkipAlert_(dept, col, res.missing);
         } else if(res && res.ok){
           pbMsg_('Saved.', 'success');
         } else if(res && res.error === 'LOGIN_REQUIRED'){
@@ -8356,6 +8393,9 @@ function roomsSaveAllFacilityFlags_(){
       btn.style.display = admin ? 'inline-block' : 'none';
       btn.innerHTML = (pbShowRating ? '&#9662; Hide' : '&#9656; Open') + ' rating round (photos &amp; score)';
       document.getElementById('cnForm').style.display = admin && pbShowRating ? 'block' : 'none';
+      var pick = document.getElementById('pbRatingPick');
+      pick.style.display = admin && pbShowRating && pbGroups_().length > 1 ? 'flex' : 'none';
+      pick.querySelectorAll('[data-rate]').forEach(function(b){ b.classList.toggle('pb-picked', b.getAttribute('data-rate') === cnActive); });
       pbRender_();
     }
 
