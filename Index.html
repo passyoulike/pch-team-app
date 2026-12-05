@@ -207,7 +207,10 @@
     #mainTabs .tab-btn.tab-off{ display:none; }
     #mainTabs .tab-btn.tab-faded{ opacity:0.45; border:1px dashed #6b7280; }
     .admin-tab-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #eef0f3; }
-    .admin-tab-name{ flex:0 0 130px; font-weight:700; font-size:13px; }
+    .admin-tab-moves{ display:flex; gap:4px; }
+    .admin-move-btn{ width:34px; height:34px; border-radius:8px; border:1px solid #d1d5db; background:#fff; color:#0e7490; cursor:pointer; font-size:12px; }
+    .admin-move-btn:disabled{ opacity:0.3; cursor:default; }
+    .admin-tab-name{ flex:0 0 100px; font-weight:700; font-size:13px; }
     .admin-tab-row input[type="text"]{ flex:1 1 160px; width:auto; margin:0; }
     .admin-tab-hide{ display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; }
     .admin-tab-hide input{ width:18px; height:18px; margin:0; }
@@ -2171,10 +2174,10 @@
 
       <div id="adminTabsCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Manage Tabs</div>
-        <div class="desc" style="padding:0 4px 8px;">Type a new name (leave blank to keep the original) or tick Hide, then Save. Changes apply to everyone when they open or reload the app. Hidden tabs still show faded to you while logged in. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+        <div class="desc" style="padding:0 4px 8px;">Use the arrows to move a tab, type a new name (leave blank to keep the original) or tick Hide, then Save. Changes apply to everyone when they open or reload the app. Hidden tabs still show faded to you while logged in. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
         <div id="adminTabList"></div>
         <button class="submit-btn" id="adminSaveBtn" type="button" onclick="adminTabSave_()">Save</button>
-        <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original names and show all</button>
+        <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original order and names, show all</button>
         <div class="status-msg" id="adminTabMsg"></div>
       </div>
 
@@ -7906,20 +7909,31 @@ function roomsSaveAllFacilityFlags_(){
       });
     })();
 
-    // ----- Admin tab: rename / hide the main tabs -----
+    // ----- Admin tab: rename / hide / reorder the main tabs -----
     var tabSettings = {};
     var tabEditDirty = false;
 
+    // Main tabs (without Admin) in the saved order; a tab with no saved position stays near its original spot.
     function tabButtons_(){
-      return Array.prototype.filter.call(document.querySelectorAll('#mainTabs .tab-btn'), function(b){
+      var list = Array.prototype.filter.call(document.querySelectorAll('#mainTabs .tab-btn'), function(b){
         return b.getAttribute('data-tab') !== 'admin';
+      });
+      function rank(b){
+        var s = tabSettings[b.getAttribute('data-tab')];
+        return s && typeof s.pos === 'number' ? s.pos : Number(b.getAttribute('data-index')) + 0.5;
+      }
+      return list.sort(function(a, b){
+        return (rank(a) - rank(b)) || (a.getAttribute('data-index') - b.getAttribute('data-index'));
       });
     }
 
     function tabsApply_(){
       var admin = cnHasToken_();
       var activeGone = false;
+      var bar = document.getElementById('mainTabs');
+      var adminBtn = bar.querySelector('[data-tab="admin"]');
       tabButtons_().forEach(function(btn){
+        bar.insertBefore(btn, adminBtn);
         var s = tabSettings[btn.getAttribute('data-tab')] || {};
         btn.textContent = s.label || btn.getAttribute('data-default');
         btn.classList.toggle('tab-off', !!s.hidden && !admin);
@@ -7968,11 +7982,43 @@ function roomsSaveAllFacilityFlags_(){
         lab.appendChild(chk);
         lab.appendChild(document.createTextNode('Hide'));
         input.oninput = chk.onchange = function(){ tabEditDirty = true; adminTabMsg_('Not saved yet.'); };
+        var moves = document.createElement('div');
+        moves.className = 'admin-tab-moves';
+        [[-1, '&#9650;', 'up'], [1, '&#9660;', 'down']].forEach(function(m){
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'admin-move-btn';
+          b.innerHTML = m[1];
+          b.setAttribute('data-move', m[2]);
+          b.setAttribute('aria-label', 'Move ' + def + ' ' + m[2]);
+          b.onclick = function(){ adminTabMove_(row, m[0]); };
+          moves.appendChild(b);
+        });
+        row.setAttribute('data-index', btn.getAttribute('data-index'));
+        row.appendChild(moves);
         row.appendChild(name);
         row.appendChild(input);
         row.appendChild(lab);
         box.appendChild(row);
       });
+      adminTabMoveState_();
+    }
+
+    function adminTabMoveState_(){
+      var rows = document.querySelectorAll('#adminTabList .admin-tab-row');
+      rows.forEach(function(row, i){
+        row.querySelector('[data-move="up"]').disabled = i === 0;
+        row.querySelector('[data-move="down"]').disabled = i === rows.length - 1;
+      });
+    }
+
+    function adminTabMove_(row, step){
+      var other = step < 0 ? row.previousElementSibling : row.nextElementSibling;
+      if(!other) return;
+      row.parentNode.insertBefore(row, step < 0 ? other : other.nextElementSibling);
+      tabEditDirty = true;
+      adminTabMoveState_();
+      adminTabMsg_('Not saved yet.');
     }
 
     function adminApplyAuth_(){
@@ -8008,21 +8054,32 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function adminTabReset_(){
-      document.querySelectorAll('#adminTabList .admin-tab-row').forEach(function(row){
+      var box = document.getElementById('adminTabList');
+      Array.prototype.slice.call(box.children).sort(function(a, b){
+        return a.getAttribute('data-index') - b.getAttribute('data-index');
+      }).forEach(function(row){
         row.querySelector('input[type="text"]').value = '';
         row.querySelector('input[type="checkbox"]').checked = false;
+        box.appendChild(row);
       });
+      adminTabMoveState_();
       tabEditDirty = true;
       adminTabMsg_('Tap Save to apply.');
     }
 
     function adminTabSave_(){
       var tabs = {};
-      document.querySelectorAll('#adminTabList .admin-tab-row').forEach(function(row){
-        tabs[row.getAttribute('data-key')] = {
+      var rows = Array.prototype.slice.call(document.querySelectorAll('#adminTabList .admin-tab-row'));
+      var moved = rows.some(function(row, i){
+        return i > 0 && Number(row.getAttribute('data-index')) < Number(rows[i - 1].getAttribute('data-index'));
+      });
+      rows.forEach(function(row, i){
+        var t = {
           label: row.querySelector('input[type="text"]').value.trim(),
           hidden: row.querySelector('input[type="checkbox"]').checked
         };
+        if(moved) t.pos = i;
+        tabs[row.getAttribute('data-key')] = t;
       });
       var btn = document.getElementById('adminSaveBtn');
       btn.disabled = true; btn.textContent = 'Saving...';
@@ -8051,7 +8108,10 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     (function tabsBoot_(){
-      tabButtons_().forEach(function(btn){ btn.setAttribute('data-default', btn.textContent.trim()); });
+      Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab-btn'), function(btn, i){
+        btn.setAttribute('data-default', btn.textContent.trim());
+        btn.setAttribute('data-index', i);
+      });
       var holder = document.getElementById('tabSettingsData');
       try { tabSettings = JSON.parse(holder.getAttribute('data-json') || '{}') || {}; } catch(e){ tabSettings = {}; }
       tabsApply_();

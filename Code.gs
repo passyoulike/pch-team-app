@@ -2268,7 +2268,7 @@ function ensureDohSheet_(ss) {
   }
 }
 
-// ----- Admin tab: rename / hide the main tabs -----
+// ----- Admin tab: rename / hide / reorder the main tabs -----
 const TAB_SETTINGS_PROP_ = 'TAB_SETTINGS';
 
 function cleanTabSettings_(tabs) {
@@ -2279,7 +2279,10 @@ function cleanTabSettings_(tabs) {
     var t = tabs[key] || {};
     var label = String(t.label || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     var hidden = t.hidden === true;
-    if (label || hidden) out[key] = { label: label, hidden: hidden };
+    var hasPos = typeof t.pos === 'number' && t.pos >= 0 && t.pos < 60 && Math.floor(t.pos) === t.pos;
+    if (!label && !hidden && !hasPos) return;
+    out[key] = { label: label, hidden: hidden };
+    if (hasPos) out[key].pos = t.pos;
   });
   return out;
 }
