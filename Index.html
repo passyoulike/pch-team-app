@@ -1288,19 +1288,36 @@
     table.att thead th{ background:#f1f5f9; color:#0e7490; font-weight:700; }
     table.att th small, table.att td small{ display:block; font-size:10px; font-weight:600; opacity:0.75; }
     table.att .att-num{ position:sticky; left:0; z-index:2; width:34px; min-width:34px; }
-    table.att .att-name{ position:sticky; left:34px; z-index:2; text-align:left; min-width:150px; max-width:230px; white-space:normal; font-weight:600; color:#111827; }
+    table.att .att-name{ position:sticky; left:34px; z-index:2; text-align:left; width:120px; min-width:120px; max-width:120px; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; font-weight:600; color:#111827; }
+    table.att .att-first{ position:sticky; left:154px; z-index:2; text-align:left; min-width:150px; max-width:230px; white-space:normal; font-weight:600; color:#111827; }
+    table.att .att-first .att-title{ margin-left:5px; font-size:10px; font-weight:700; color:#64748b; }
+    @media (max-width:700px){ table.att .att-first{ position:static; } }
     table.att td.att-abs{ background:#fef2f2; color:#b91c1c; font-weight:800; min-width:70px; font-size:14px; }
     table.att td.att-late{ background:#fffbeb; color:#b45309; font-weight:800; min-width:60px; font-size:14px; }
     table.att td.att-rel{ background:#f5f3ff; color:#5b21b6; font-weight:800; min-width:68px; font-size:14px; }
     table.att .att-today{ box-shadow:inset 0 0 0 2px #0e7490; }
+    table.att small.att-time{ margin-top:3px; font-size:10px; opacity:1; color:#475569; line-height:1.35; }
+    .att-t{ display:block; margin-top:1px; padding:0 4px; border-radius:4px; }
+    .att-t-early{ background:#dcfce7; color:#166534; }
+    .att-t-grace{ background:#fef08a; color:#854d0e; }
+    .att-t-late{ background:#fecaca; color:#b91c1c; font-weight:800; }
+    .att-t-missed{ background:#fb923c; color:#431407; font-weight:800; }
+    table.att td.att-miss{ background:#fff7ed; color:#c2410c; font-weight:800; min-width:70px; font-size:14px; }
+    .att-shift-key{ display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin:0 4px 10px; font-size:12px; color:#475569; }
+    .att-shift-key .att-t{ display:inline-block; margin:0; padding:2px 7px; font-weight:700; }
+    .att-bio-list{ max-height:340px; overflow:auto; border:1px solid #e5e7eb; border-radius:10px; margin:6px 0 10px; }
+    .att-bio-row{ display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; padding:7px 10px; border-bottom:1px solid #eef2f6; font-size:12px; }
+    .att-bio-row b{ min-width:180px; color:#111827; }
+    .att-bio-row select{ width:auto; min-width:200px; margin:0; padding:4px; font-size:12px; }
+    #attBioCard.att-drop{ outline:2px dashed #0e7490; }
     table.att tr.att-total td{ font-weight:800; border-top:2px solid #0e7490; }
     table.att select.att-sel{ width:58px; min-width:0; padding:4px 2px; font-size:12px; font-weight:700; border-radius:6px; border:1px solid #e5e7eb; }
     table.att select.att-sel.att-pending{ outline:2px dashed #f0a500; outline-offset:1px; }
     .att-name-tools{ display:inline-flex; gap:4px; margin-left:6px; vertical-align:middle; }
     .att-name-tools button{ width:22px; height:22px; border-radius:6px; border:1px solid #d1d5db; background:#fff; color:#374151; font-size:11px; cursor:pointer; padding:0; line-height:1; }
     .att-name-tools button.att-del{ color:#dc2626; border-color:#fca5a5; }
-    .att-name-edit{ display:flex; gap:4px; align-items:center; }
-    .att-name-edit input{ width:150px; padding:5px 6px; font-size:12.5px; }
+    .att-name-edit{ display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+    .att-name-edit input{ width:104px; padding:5px 6px; font-size:12.5px; }
     .att-name-edit button{ padding:5px 8px; border-radius:6px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; cursor:pointer; font-size:11px; }
     .att-savebar{ position:sticky; top:0; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#fff7e6; border:1px solid #f0a500; border-radius:10px; padding:8px 12px; margin:0 0 8px; font-size:13px; font-weight:600; color:#92400e; }
     .att-savebar-btns{ display:inline-flex; gap:8px; }
@@ -2610,15 +2627,26 @@
         <span class="att-legend"><span class="att-tag att-m-P">P</span> Present <span class="att-tag att-m-A">A</span> Absent <span class="att-tag att-m-L">L</span> Late <span class="att-tag att-m-R">R</span> Reliever <span class="att-tag att-m-OFF">OFF</span> Day off <span class="att-tag att-m-LV">LV</span> Leave</span>
       </div>
 
+      <div class="att-shift-key"><b>Shift start 7:00 AM &middot; 3:00 PM &middot; 11:00 PM</b><span class="att-t att-t-early">Early / on time</span><span class="att-t att-t-grace">Within 15 min grace</span><span class="att-t att-t-late">Late (over 15 min)</span><span class="att-t att-t-missed">Missed time out (only 1 time)</span></div>
+
       <div id="attAdminBar" class="desc" style="display:none; margin:0 0 8px; padding:0 4px;">Admin mode - pick a mark in each date, then press Save. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
       <div id="attSaveBar" class="att-savebar" style="display:none;"><span id="attPendingText"></span><span class="att-savebar-btns"><button type="button" id="attSaveBtn" onclick="attSave_()">Save</button><button type="button" class="att-discard" onclick="attDiscard_()">Discard</button></span></div>
       <div class="status-msg" id="attMsg" style="margin:0 0 6px;"></div>
+
+      <div id="attBioCard" class="form-card" style="display:none; margin-bottom:12px;">
+        <div class="section-label" style="margin-top:0;">Staff Biometric Import</div>
+        <div class="desc" style="padding:0 4px 8px;">Drop the biometric "List of Logs" Excel file here or choose it. Names are matched to the attendance list and times are shown in standard (AM/PM) time. Nothing is saved until you press Save to attendance.</div>
+        <input type="file" id="attBioFile" accept=".xlsx,.xls">
+        <div class="status-msg" id="attBioMsg"></div>
+        <div id="attBioPreview"></div>
+      </div>
 
       <div id="attGrid"><div class="desc" style="padding:0 4px;">Loading attendance...</div></div>
 
       <div id="attAddCard" class="form-card" style="display:none; margin-top:12px;">
         <div class="section-label" style="margin-top:0;">Add Staff</div>
-        <input type="text" id="attAddName" maxlength="80" autocomplete="off" placeholder="Lastname, Firstname">
+        <input type="text" id="attAddLast" maxlength="40" autocomplete="off" placeholder="Last name">
+        <input type="text" id="attAddName" maxlength="38" autocomplete="off" placeholder="First name (add RN / RM / NA at the end)">
         <button class="submit-btn" id="attAddBtn" type="button" onclick="attAddStaff_()">Add Staff</button>
       </div>
 
@@ -7306,6 +7334,8 @@ function roomsSaveAllFacilityFlags_(){
       card.style.display = admin ? 'none' : 'block';
       document.getElementById('attAdminBar').style.display = admin ? 'block' : 'none';
       document.getElementById('attAddCard').style.display = admin ? 'block' : 'none';
+      document.getElementById('attBioCard').style.display = admin ? 'block' : 'none';
+      if(!admin) attBioClear_();
       if(!admin) attEditId = '';
       if(attData) attRender_();
       attUpdateSaveBar_();
@@ -7363,7 +7393,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function attCounts_(person){
-      var c = { abs: 0, late: 0, rel: 0, totalAbs: person.totalAbsent, totalLate: person.totalLate, totalRel: person.totalReliever || 0 };
+      var c = { abs: 0, late: 0, rel: 0, totalAbs: person.totalAbsent, totalLate: person.totalLate, totalRel: person.totalReliever || 0, miss: Object.keys(person.missed || {}).length, totalMiss: person.totalMissed || 0 };
       attData.dates.forEach(function(d){
         var m = attMark_(person, d), saved = person.marks[d] || '';
         if(m === 'A') c.abs++;
@@ -7380,6 +7410,24 @@ function roomsSaveAllFacilityFlags_(){
       return period + (total !== period ? '<small>total ' + total + '</small>' : '');
     }
 
+    // Names are stored as one "LAST, FIRST RN" text; older entries without a comma
+    // are read as last name first.
+    function attNameParts_(name){
+      var title = '';
+      var clean = name.replace(/[,\s]+(RN|RM|NA)\.?\s*$/i, function(m, t){ title = t.toUpperCase(); return ''; });
+      var cut = clean.indexOf(',');
+      if(cut === -1) cut = clean.indexOf(' ');
+      var last = cut === -1 ? clean : clean.slice(0, cut);
+      var first = cut === -1 ? '' : clean.slice(cut + 1);
+      return { last: last.trim(), first: first.replace(/^[,\s]+|[,\s]+$/g, ''), title: title };
+    }
+
+    function attJoinName_(last, first){
+      last = last.replace(/,/g, ' ').trim();
+      first = first.trim();
+      return first ? last + ', ' + first : last;
+    }
+
     function attRender_(){
       var box = document.getElementById('attGrid');
       if(!attData) return;
@@ -7389,23 +7437,27 @@ function roomsSaveAllFacilityFlags_(){
         return;
       }
       var today = cnToday_();
-      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Name</th><th>Absences</th><th>Late</th><th>Reliever</th>';
+      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Last Name</th><th class="att-first">First Name</th><th>Absences</th><th>Late</th><th>Reliever</th><th>Missed<br>Time Out</th>';
       attData.dates.forEach(function(d){
         h += '<th' + (d === today ? ' class="att-today"' : '') + '>' + attFmt_(d, { month: 'short', day: 'numeric' }) + '<small>' + attFmt_(d, { weekday: 'short' }) + '</small></th>';
       });
       h += '</tr></thead><tbody>';
-      var sumA = 0, sumL = 0, sumR = 0;
+      var sumA = 0, sumL = 0, sumR = 0, sumM = 0;
       attData.staff.forEach(function(p, i){
         var c = attCounts_(p);
-        sumA += c.abs; sumL += c.late; sumR += c.rel;
+        sumA += c.abs; sumL += c.late; sumR += c.rel; sumM += c.miss;
+        var n = attNameParts_(p.name);
         h += '<tr data-id="' + escapeHtml_(p.id) + '"><td class="att-num">' + (i + 1) + '</td><td class="att-name">';
         if(admin && attEditId === p.id){
-          h += '<span class="att-name-edit"><input type="text" class="att-name-input" maxlength="80" autocomplete="off" value="' + escapeHtml_(p.name) + '"><button type="button" data-att="save">Save</button><button type="button" data-att="cancel">Cancel</button></span>';
+          var firstFull = n.first + (n.title ? ' ' + n.title : '');
+          h += '<span class="att-name-edit"><input type="text" class="att-name-input att-last-input" maxlength="40" autocomplete="off" placeholder="Last name" value="' + escapeHtml_(n.last) + '"></span></td><td class="att-first">';
+          h += '<span class="att-name-edit"><input type="text" class="att-name-input att-first-input" maxlength="38" autocomplete="off" placeholder="First name" value="' + escapeHtml_(firstFull) + '"><button type="button" data-att="save">Save</button><button type="button" data-att="cancel">Cancel</button></span>';
         } else {
-          h += escapeHtml_(p.name);
+          h += escapeHtml_(n.last) + '</td><td class="att-first">' + escapeHtml_(n.first);
+          if(n.title) h += '<span class="att-title">' + escapeHtml_(n.title) + '</span>';
           if(admin) h += '<span class="att-name-tools"><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
         }
-        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td>';
+        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td><td class="att-miss">' + attTally_(c.miss, c.totalMiss) + '</td>';
         attData.dates.forEach(function(d){
           var m = attMark_(p, d);
           h += '<td' + (d === today ? ' class="att-today"' : '') + '>';
@@ -7416,11 +7468,17 @@ function roomsSaveAllFacilityFlags_(){
           } else if(m){
             h += '<span class="att-tag att-m-' + m + '">' + m + '</span>';
           }
+          var punches = p.times && p.times[d];
+          if(punches){
+            var check = (p.checks && p.checks[d]) || {};
+            h += '<small class="att-time">' + escapeHtml_(punches).split(' ').map(function(t){ var tone = p.missed && p.missed[d] === t ? 'missed' : check[t];
+              return '<span class="att-t' + (tone ? ' att-t-' + tone : '') + '">' + attTime12_(t) + '</span>'; }).join('') + '</small>';
+          }
           h += '</td>';
         });
         h += '</tr>';
       });
-      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td>';
+      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-first"></td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td><td class="att-miss">' + sumM + '</td>';
       attData.dates.forEach(function(){ h += '<td></td>'; });
       h += '</tr></tbody></table></div>';
       var wrap = box.querySelector('.att-wrap');
@@ -7524,11 +7582,12 @@ function roomsSaveAllFacilityFlags_(){
 
     function attAddStaff_(){
       var input = document.getElementById('attAddName');
-      var name = input.value.trim();
-      if(!name){ attMsg_('Enter a name.', 'error'); return; }
+      var lastInput = document.getElementById('attAddLast');
+      if(!lastInput.value.trim() || !input.value.trim()){ attMsg_('Enter the last name and first name.', 'error'); return; }
+      var name = attJoinName_(lastInput.value, input.value);
       var btn = document.getElementById('attAddBtn');
       btn.disabled = true;
-      attStaffCall_({ action: 'add', name: name }, 'Added ' + name + '.').then(function(){ btn.disabled = false; input.value = ''; })
+      attStaffCall_({ action: 'add', name: name }, 'Added ' + name + '.').then(function(){ btn.disabled = false; input.value = ''; lastInput.value = ''; })
         .catch(function(err){ btn.disabled = false; attFail_(err); });
     }
 
@@ -7547,8 +7606,9 @@ function roomsSaveAllFacilityFlags_(){
         if(act === 'edit'){ attEditId = person.id; attRender_(); var inp = grid.querySelector('.att-name-input'); if(inp) inp.focus(); }
         else if(act === 'cancel'){ attEditId = ''; attRender_(); }
         else if(act === 'save'){
-          var name = tr.querySelector('.att-name-input').value.trim();
-          if(!name){ attMsg_('Enter a name.', 'error'); return; }
+          var last = tr.querySelector('.att-last-input').value.trim();
+          if(!last){ attMsg_('Enter the last name.', 'error'); return; }
+          var name = attJoinName_(last, tr.querySelector('.att-first-input').value);
           attStaffCall_({ action: 'rename', id: person.id, name: name }, 'Renamed to ' + name + '.').catch(attFail_);
         }
         else if(act === 'del'){
@@ -7562,9 +7622,235 @@ function roomsSaveAllFacilityFlags_(){
         var btn = e.target.closest('tr').querySelector(e.key === 'Enter' ? '[data-att="save"]' : '[data-att="cancel"]');
         if(btn){ e.preventDefault(); btn.click(); }
       });
-      document.getElementById('attAddName').addEventListener('keydown', function(e){
-        if(e.key === 'Enter'){ e.preventDefault(); attAddStaff_(); }
+      ['attAddLast', 'attAddName'].forEach(function(id){
+        document.getElementById(id).addEventListener('keydown', function(e){
+          if(e.key === 'Enter'){ e.preventDefault(); attAddStaff_(); }
+        });
       });
+    })();
+
+    // ===== STAFF BIOMETRIC IMPORT (Attendance > Monitoring, admin only) =====
+    var attBio = null;
+
+    function attTime12_(t){
+      var p = t.split(':'), h = +p[0];
+      return (h % 12 || 12) + ':' + p[1] + ' ' + (h < 12 ? 'AM' : 'PM');
+    }
+
+    // Reads the "List of Logs" layout: a Period line, then per employee a row of
+    // day numbers, a "No : / Name : / Dept :" row and a row of punches per day.
+    function attBioParse_(rows){
+      var dateByDay = {}, dayByCol = {}, people = [], cur = null, period = null;
+      rows.forEach(function(row){
+        var cells = [];
+        row.forEach(function(v, col){ var s = String(v === null || v === undefined ? '' : v).trim(); if(s) cells.push({ col: col, s: s }); });
+        if(!cells.length) return;
+        var text = cells.map(function(c){ return c.s; }).join(' ');
+        if(!period){
+          var m = /(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})\s*~\s*(?:(\d{4})[\/-])?(\d{1,2})[\/-](\d{1,2})/.exec(text);
+          if(m){
+            var first = Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000);
+            var endYear = m[4] ? +m[4] : +m[1] + (+m[5] < +m[2] ? 1 : 0);
+            var last = Math.round(Date.UTC(endYear, +m[5] - 1, +m[6]) / 86400000);
+            if(last >= first && last - first < 31){
+              period = { start: attKey_(first), end: attKey_(last) };
+              for(var n = first; n <= last; n++) dateByDay[+attKey_(n).slice(8)] = attKey_(n);
+            }
+            return;
+          }
+        }
+        var at = -1;
+        cells.forEach(function(c, i){ if(/^Name\s*:$/i.test(c.s)) at = i; });
+        if(at !== -1){
+          var no = /No\s*:\s*(\S+)/i.exec(text);
+          var next = cells[at + 1];
+          cur = { no: no ? no[1] : '', name: next && !/^Dept\s*:/i.test(next.s) ? attBioClean_(next.s) : '', days: {} };
+          people.push(cur);
+          return;
+        }
+        if(cells.every(function(c){ return /^\d{1,2}$/.test(c.s); })){
+          dayByCol = {};
+          cells.forEach(function(c){ dayByCol[c.col] = +c.s; });
+          return;
+        }
+        if(!cur) return;
+        cells.forEach(function(c){
+          var date = dateByDay[dayByCol[c.col]];
+          var found = c.s.match(/\b\d{1,2}:\d{2}\b/g);
+          if(!date || !found) return;
+          var list = cur.days[date] || (cur.days[date] = []);
+          found.forEach(function(t){
+            t = ('0' + t).slice(-5);
+            if(/^([01]\d|2[0-3]):[0-5]\d$/.test(t) && list.indexOf(t) === -1) list.push(t);
+          });
+          list.sort();
+        });
+      });
+      if(!period) throw new Error('No "Period : yyyy/mm/dd ~ mm/dd" line found. Upload the biometric List of Logs file.');
+      return { period: period, people: people.filter(function(p){ return p.name && Object.keys(p.days).some(function(d){ return p.days[d].length; }); }) };
+    }
+
+    function attBioClean_(s){ return String(s).replace(/;/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+    function attBioSquash_(s){ return s.toUpperCase().replace(/\u00d1/g, 'N').replace(/[^A-Z]/g, ''); }
+
+    // "BALAN, ELENA RN" -> surname BALAN, first name ELENA.
+    function attBioStaffParts_(name){
+      var clean = name.replace(/[,\s]+(RN|RM|NA)\.?\s*$/i, '');
+      var surname, rest;
+      if(clean.indexOf(',') !== -1){
+        surname = clean.slice(0, clean.indexOf(','));
+        rest = clean.slice(clean.indexOf(',') + 1);
+      } else {
+        var w = clean.trim().split(/\s+/);
+        surname = w[0]; rest = w.slice(1).join(' ');
+      }
+      return { surname: attBioSquash_(surname), first: attBioSquash_(rest) };
+    }
+
+    // A saved link wins. Otherwise the biometric name must be the surname,
+    // optionally followed by the start of the first name ("BALAN E"), and must
+    // fit exactly one person.
+    function attBioMatch_(staff, bioName){
+      var saved = staff.filter(function(s){ return (s.bio || []).indexOf(bioName) !== -1; });
+      if(saved.length) return saved[0].id;
+      var b = attBioSquash_(bioName);
+      var hits = staff.filter(function(s){
+        var p = attBioStaffParts_(s.name);
+        if(!p.surname || b.indexOf(p.surname) !== 0) return false;
+        var rest = b.slice(p.surname.length);
+        return p.first.indexOf(rest) === 0 || (p.first.length >= 3 && rest.indexOf(p.first) === 0);
+      });
+      return hits.length === 1 ? hits[0].id : '';
+    }
+
+    function attBioMsg_(text, cls){ irMsg_(text, cls, 'attBioMsg'); }
+
+    function attBioClear_(){
+      attBio = null;
+      var box = document.getElementById('attBioPreview');
+      if(box) box.innerHTML = '';
+      var f = document.getElementById('attBioFile');
+      if(f) f.value = '';
+      attBioMsg_('', '');
+    }
+
+    var attXlsxLoading = null;
+    function attLoadXlsx_(){
+      if(window.XLSX) return Promise.resolve();
+      if(!attXlsxLoading) attXlsxLoading = new Promise(function(done, fail){
+        var s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+        s.onload = done;
+        s.onerror = function(){ attXlsxLoading = null; s.remove(); fail(new Error('Could not load the Excel reader. Check your connection.')); };
+        document.head.appendChild(s);
+      });
+      return attXlsxLoading;
+    }
+
+    function attBioRead_(file){
+      if(!file || !cnHasToken_()) return;
+      attBio = null;
+      document.getElementById('attBioPreview').innerHTML = '';
+      attBioMsg_('Reading ' + file.name + '...', '');
+      Promise.all([attLoadXlsx_(), file.arrayBuffer(), cnRun_('getAttendance', {}, 60000)]).then(function(got){
+        var wb = XLSX.read(got[1], { type: 'array' });
+        var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+        var parsed = attBioParse_(rows);
+        if(!got[2] || !got[2].ok) throw new Error('Could not load the attendance list.');
+        if(!parsed.people.length) throw new Error('No time logs found in this file.');
+        var staff = got[2].staff;
+        parsed.people.forEach(function(p){ p.id = attBioMatch_(staff, p.name); p.auto = !!p.id; });
+        attBio = { period: parsed.period, people: parsed.people, staff: staff };
+        attBioMsg_('', '');
+        attBioRender_();
+      }).catch(function(err){
+        attBioMsg_((err && err.message) || 'Could not read the file.', 'error');
+      });
+    }
+
+    function attBioDays_(p){
+      return Object.keys(p.days).sort().filter(function(d){ return p.days[d].length; }).map(function(d){
+        return '<span>' + attFmt_(d, { month: 'short', day: 'numeric' }) + ': ' + p.days[d].map(attTime12_).join(', ') + '</span>';
+      }).join('');
+    }
+
+    function attBioRender_(){
+      var names = {};
+      attBio.staff.forEach(function(s){ names[s.id] = s.name; });
+      var matched = attBio.people.filter(function(p){ return p.auto; });
+      var other = attBio.people.filter(function(p){ return !p.auto; });
+      var used = {};
+      attBio.people.forEach(function(p){ if(p.id) used[p.id] = true; });
+      var missing = attBio.staff.filter(function(s){ return !used[s.id]; });
+      var h = '<div class="desc" style="padding:0 4px;">File dates: ' + attBio.period.start + ' to ' + attBio.period.end + '</div>';
+      h += '<div class="section-label">Matched to your list (' + matched.length + ')</div><div class="att-bio-list">';
+      matched.forEach(function(p){ h += '<div class="att-bio-row"><b>' + escapeHtml_(names[p.id]) + '<small style="display:block; font-weight:500;">file: ' + escapeHtml_(p.name) + '</small></b>' + attBioDays_(p) + '</div>'; });
+      h += '</div>';
+      if(missing.length) h += '<div class="desc" style="padding:0 4px;">On your list but not matched: ' + missing.map(function(s){ return escapeHtml_(s.name); }).join('; ') + '</div>';
+      if(other.length){
+        h += '<div class="section-label">Names in the file not on your list (' + other.length + ')</div><div class="desc" style="padding:0 4px;">Skipped unless you pick the person. Your pick is remembered for next time.</div><div class="att-bio-list">';
+        other.forEach(function(p){
+          h += '<div class="att-bio-row"><b>' + escapeHtml_(p.name) + (p.no ? ' (No. ' + escapeHtml_(p.no) + ')' : '') + '</b><select data-bio="' + attBio.people.indexOf(p) + '"><option value="">Skip</option>';
+          attBio.staff.forEach(function(s){ h += '<option value="' + escapeHtml_(s.id) + '"' + (p.id === s.id ? ' selected' : '') + '>' + escapeHtml_(s.name) + '</option>'; });
+          h += '</select>' + attBioDays_(p) + '</div>';
+        });
+        h += '</div>';
+      }
+      h += '<div class="ir-actions"><button type="button" class="ir-btn primary" id="attBioSaveBtn" onclick="attBioSave_()">Save to attendance</button><button type="button" class="ir-btn" onclick="attBioClear_()">Cancel</button></div>';
+      document.getElementById('attBioPreview').innerHTML = h;
+    }
+
+    // Several biometric IDs can point at one person, so punches are merged per day.
+    function attBioEntries_(people){
+      var byKey = {}, entries = [];
+      people.forEach(function(p){
+        if(!p.id) return;
+        Object.keys(p.days).forEach(function(d){
+          if(d < ATT_START || !p.days[d].length) return;
+          var key = p.id + '|' + d;
+          if(!byKey[key]){ byKey[key] = { id: p.id, date: d, times: [] }; entries.push(byKey[key]); }
+          p.days[d].forEach(function(t){ if(byKey[key].times.indexOf(t) === -1) byKey[key].times.push(t); });
+          byKey[key].times.sort();
+          byKey[key].times = byKey[key].times.slice(0, 12);
+        });
+      });
+      return entries;
+    }
+
+    function attBioSave_(){
+      if(!attBio) return;
+      var entries = attBioEntries_(attBio.people);
+      if(!entries.length){ attBioMsg_('Nothing to save: no matched logs from Dec 1, 2026 onward.', 'error'); return; }
+      var links = attBio.people.filter(function(p){ return p.id && !p.auto; }).map(function(p){ return { id: p.id, bio: p.name }; });
+      var start = entries.map(function(e){ return e.date; }).sort()[0];
+      var btn = document.getElementById('attBioSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      attCall_('importAttendanceLogs', { entries: entries, links: links }).then(function(res){
+        attBioClear_();
+        attBioMsg_('Saved ' + res.count + ' day log' + (res.count === 1 ? '' : 's') + '.' + (res.late ? ' ' + res.late + ' marked Late.' : '') + (res.kept ? ' ' + res.kept + ' kept their existing mark.' : ''), 'success');
+        if(!Object.keys(attPending).length){
+          attStart = attKey_(attDayNum_(ATT_START) + Math.floor((attDayNum_(start) - attDayNum_(ATT_START)) / ATT_DAYS) * ATT_DAYS);
+          attFillPeriods_();
+        }
+        attLoad_();
+      }).catch(function(err){
+        btn.disabled = false; btn.textContent = 'Save to attendance';
+        if(err && err.code === 'LOGIN_REQUIRED') attFail_(err);
+        else attBioMsg_((err && err.message) || 'Could not save.', 'error');
+      });
+    }
+
+    (function attBioBoot_(){
+      var card = document.getElementById('attBioCard');
+      document.getElementById('attBioFile').addEventListener('change', function(e){ attBioRead_(e.target.files[0]); });
+      card.addEventListener('change', function(e){
+        var i = e.target.getAttribute && e.target.getAttribute('data-bio');
+        if(attBio && i !== null) attBio.people[+i].id = e.target.value;
+      });
+      card.addEventListener('dragover', function(e){ e.preventDefault(); card.classList.add('att-drop'); });
+      card.addEventListener('dragleave', function(){ card.classList.remove('att-drop'); });
+      card.addEventListener('drop', function(e){ e.preventDefault(); card.classList.remove('att-drop'); attBioRead_(e.dataTransfer.files[0]); });
     })();
 
     // ===== INCIDENT REPORTS (Attendance > IR, admin only) =====

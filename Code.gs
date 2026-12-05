@@ -2935,12 +2935,107 @@ function attReadStaff_(sheet) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   var out = [];
-  sheet.getRange(2, 1, lastRow - 1, 2).getValues().forEach(function(r, i) {
+  sheet.getRange(2, 1, lastRow - 1, 3).getValues().forEach(function(r, i) {
     var id = r[0] ? r[0].toString() : '';
     var name = attCleanName_(r[1]);
-    if (id && name) out.push({ id: id, name: name, row: i + 2 });
+    var bio = r[2] ? r[2].toString().split(';').map(attCleanName_).filter(String) : [];
+    if (id && name) out.push({ id: id, name: name, bio: bio, row: i + 2 });
   });
   return out;
+}
+
+// ----- Shift rules: starts 7:00 AM, 3:00 PM and 11:00 PM, 15 minutes grace -----
+var ATT_SHIFT_STARTS_ = [420, 900, 1380];
+var ATT_GRACE_ = 15;
+
+// Minutes after (+) or before (-) the shift a time-in belongs to. A punch up to
+// 3 hours ahead of a start counts as early for it, otherwise as late for the last one.
+function attShiftOffset_(minute) {
+  var late = Math.min.apply(null, ATT_SHIFT_STARTS_.map(function(s) { return (minute - s + 1440) % 1440; }));
+  var early = Math.min.apply(null, ATT_SHIFT_STARTS_.map(function(s) { return (s - minute + 1440) % 1440; }));
+  return early <= 180 && early < late ? -early : late;
+}
+
+function attPairScore_(inAt, outAt) {
+  var d = outAt - inAt;
+  var score = d < 240 || d > 1050 ? -1 : (d < 390 ? 3 : (d <= 630 ? 10 : (d <= 780 ? 7 : 4)));
+  if (score < 0) return score;
+  return score + (Math.abs(attShiftOffset_(inAt % 1440)) <= 120 ? 3 : 0);
+}
+
+// One person's punches ({ 'yyyy-MM-dd': 'HH:mm HH:mm' }) in time order, each with a role:
+// 'in', 'out' or 'single' (no partner). The file does not say which punch is in or out,
+// so punches are paired into the most plausible shifts, including night shifts that
+// end next day.
+function attPairPunches_(timesByDate) {
+  var all = [];
+  Object.keys(timesByDate).forEach(function(date) {
+    String(timesByDate[date]).split(' ').forEach(function(t) {
+      var m = /^(\d{2}):(\d{2})$/.exec(t);
+      if (m) all.push({ date: date, time: t, at: attDayNumber_(date) * 1440 + (+m[1]) * 60 + (+m[2]) });
+    });
+  });
+  all.sort(function(a, b) { return a.at - b.at; });
+  // Repeat taps within 30 minutes count once.
+  var p = all.filter(function(x, i) { return i === 0 || x.at - all[i - 1].at > 30; });
+
+  var best = [0];
+  var paired = [false];
+  for (var i = 1; i <= p.length; i++) {
+    best[i] = best[i - 1];
+    paired[i] = false;
+    if (i >= 2) {
+      var s = attPairScore_(p[i - 2].at, p[i - 1].at);
+      if (s > 0 && best[i - 2] + s > best[i]) { best[i] = best[i - 2] + s; paired[i] = true; }
+    }
+  }
+  var role = [];
+  for (var k = p.length; k > 0;) {
+    if (paired[k]) { role[k - 1] = 'out'; role[k - 2] = 'in'; k -= 2; }
+    else { role[k - 1] = 'single'; k -= 1; }
+  }
+  return { punches: p, role: role };
+}
+
+// Days showing only one time that is not half of a night shift -> { date: 'HH:mm' }.
+// A night time-in on the newest imported date still has its time-out to come.
+function attMissedOut_(timesByDate, lastDate) {
+  var pairs = attPairPunches_(timesByDate);
+  var perDay = {};
+  pairs.punches.forEach(function(x) { perDay[x.date] = (perDay[x.date] || 0) + 1; });
+  var out = {};
+  pairs.punches.forEach(function(x, i) {
+    if (pairs.role[i] !== 'single' || perDay[x.date] !== 1) return;
+    if (x.date === lastDate && x.at % 1440 >= 1200) return;
+    out[x.date] = x.time;
+  });
+  return out;
+}
+
+// { date: { 'HH:mm': 'early' | 'grace' | 'late' } } for time-ins only.
+function attShiftCheck_(timesByDate) {
+  var pairs = attPairPunches_(timesByDate);
+  var p = pairs.punches;
+  var role = pairs.role;
+  var out = {};
+  p.forEach(function(x, i) {
+    if (role[i] === 'out') return;
+    var minute = x.at % 1440;
+    var offset = attShiftOffset_(minute);
+    if (role[i] === 'single') {
+      var next = p[i + 1];
+      // A morning punch just before that night's time-in is last night's time-out.
+      if (minute < 600 && next && next.date === x.date && next.at % 1440 >= 1200) return;
+      // A lone punch hours past a start is more likely a time-out with no time-in.
+      if (offset > 120) return;
+    }
+    (out[x.date] || (out[x.date] = {}))[x.time] = offset <= 0 ? 'early' : (offset <= ATT_GRACE_ ? 'grace' : 'late');
+  });
+  return out;
+}
+
+function attHasLate_(day) {
+  return !!day && Object.keys(day).some(function(t) { return day[t] === 'late'; });
 }
 
 function getAttendance(opts) {
@@ -2954,16 +3049,38 @@ function getAttendance(opts) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var staff = attReadStaff_(attStaffSheet_(ss));
   var byId = {};
-  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, marks: {}, totalAbsent: 0, totalLate: 0, totalReliever: 0 }; });
+  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, bio: s.bio, marks: {}, times: {}, checks: {}, missed: {}, totalMissed: 0, totalAbsent: 0, totalLate: 0, totalReliever: 0 }; });
 
   var marks = ss.getSheetByName(ATT_MARKS_SHEET_);
   if (marks && marks.getLastRow() >= 2) {
     var inPeriod = {};
     dates.forEach(function(d) { inPeriod[d] = true; });
-    marks.getRange(2, 1, marks.getLastRow() - 1, 4).getValues().forEach(function(r) {
+    var rows = marks.getRange(2, 1, marks.getLastRow() - 1, 8).getValues();
+    var punches = {};
+    rows.forEach(function(r) {
+      var id = r[1] ? r[1].toString() : '';
+      if (byId[id] && r[6]) (punches[id] || (punches[id] = {}))[formatDateKey_(r[0])] = r[6].toString();
+    });
+    var checks = {};
+    var lastDate = '';
+    Object.keys(punches).forEach(function(id) { Object.keys(punches[id]).forEach(function(d) { if (d > lastDate) lastDate = d; }); });
+    Object.keys(punches).forEach(function(id) {
+      checks[id] = attShiftCheck_(punches[id]);
+      var missed = attMissedOut_(punches[id], lastDate);
+      Object.keys(missed).forEach(function(d) {
+        if (!attValidDate_(d)) return;
+        byId[id].totalMissed++;
+        if (inPeriod[d]) byId[id].missed[d] = missed[d];
+      });
+    });
+    rows.forEach(function(r) {
       var date = formatDateKey_(r[0]);
       var person = byId[r[1] ? r[1].toString() : ''];
       var mark = r[3] ? r[3].toString().trim().toUpperCase() : '';
+      var day = person && checks[person.id] ? checks[person.id][date] : null;
+      if (person && inPeriod[date] && r[6]) { person.times[date] = r[6].toString(); person.checks[date] = day || {}; }
+      // A late time-in turns Present into Late unless an admin chose the mark by hand.
+      if (mark === 'P' && r[7] !== 'manual' && attHasLate_(day)) mark = 'L';
       if (!person || !mark || ATT_MARKS_.indexOf(mark) === -1 || !attValidDate_(date)) return;
       if (mark === 'A') person.totalAbsent++;
       if (mark === 'L') person.totalLate++;
@@ -3011,6 +3128,7 @@ function saveAttendanceMarks(data) {
       if (!names[c.id]) { skipped++; return; }
       var key = c.date + '|' + c.id;
       var record = [c.date, c.id, names[c.id], (c.mark || '').toString(), now, user];
+      if (rowOf[key]) sheet.getRange(rowOf[key], 8).setValue('manual');
       if (rowOf[key]) {
         var range = sheet.getRange(rowOf[key], 1, 1, 6);
         range.setNumberFormats([['@', '@', '@', '@', 'General', '@']]);
@@ -3025,15 +3143,118 @@ function saveAttendanceMarks(data) {
     });
     var rows = addedKeys.filter(function(k) { return added[k]; }).map(function(k) { return added[k]; });
     if (rows.length) {
-      var block = sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, 6);
+      var first = sheet.getLastRow() + 1;
+      var block = sheet.getRange(first, 1, rows.length, 6);
       block.setNumberFormats(rows.map(function() { return ['@', '@', '@', '@', 'General', '@']; }));
       block.setValues(rows);
+      sheet.getRange(first, 8, rows.length, 1).setValues(rows.map(function() { return ['manual']; }));
     }
     if (skipped) return { ok: false, error: 'Saved ' + saved + ', but ' + skipped + ' were for staff no longer on the list.' };
     return { ok: true, count: saved };
   } finally {
     lock.releaseLock();
   }
+}
+
+// Biometric import: stores the punches (24-hour "HH:mm", the page shows them in
+// 12-hour time) and tags the day Present unless a mark was already chosen.
+// "links" remembers which biometric name belongs to which person on the list.
+function importAttendanceLogs(data) {
+  data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var entries = Array.isArray(data.entries) ? data.entries : [];
+  var links = Array.isArray(data.links) ? data.links : [];
+  if (!entries.length) return { ok: false, error: 'Nothing to import' };
+  if (entries.length > 3000) return { ok: false, error: 'The file is too large. Import one period at a time.' };
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i] || {};
+    if (!e.id || !attValidDate_(e.date) || !Array.isArray(e.times) || !e.times.length || e.times.length > 12 ||
+        !e.times.every(function(t) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(t); })) return { ok: false, error: 'Invalid entry in the file' };
+  }
+  var user = cnTokenUser_(data.token);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    var staffSheet = attStaffSheet_(ss);
+    var people = {};
+    attReadStaff_(staffSheet).forEach(function(s) { people[s.id] = s; });
+
+    if (!staffSheet.getRange(1, 3).getValue()) staffSheet.getRange(1, 3).setValue('BIO NAMES');
+    links.slice(0, 500).forEach(function(l) {
+      var p = people[l && l.id];
+      var bio = attCleanName_(l && l.bio).replace(/;/g, ' ').slice(0, 80);
+      if (!p || !bio || p.bio.indexOf(bio) !== -1) return;
+      p.bio.push(bio);
+      var cell = staffSheet.getRange(p.row, 3);
+      cell.setNumberFormat('@');
+      cell.setValue(p.bio.join(';'));
+    });
+
+    var sheet = attMarksSheet_(ss);
+    if (!sheet.getRange(1, 7).getValue()) sheet.getRange(1, 7).setValue('TIMES');
+    var lastRow = sheet.getLastRow();
+    var rowOf = {};
+    var rows = [];
+    if (lastRow >= 2) {
+      rows = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+      rows.forEach(function(r, idx) { rowOf[formatDateKey_(r[0]) + '|' + r[1]] = idx; });
+    }
+    var added = [];
+    var now = new Date();
+    var saved = 0;
+    var kept = 0;
+    entries.forEach(function(e) {
+      var p = people[e.id];
+      if (!p) return;
+      var times = e.times.join(' ');
+      var idx = rowOf[e.date + '|' + e.id];
+      if (idx === undefined) {
+        added.push([e.date, e.id, p.name, 'P', now, user, times]);
+      } else {
+        var old = rows[idx];
+        var mark = old[3] ? old[3].toString() : '';
+        if (mark && mark !== 'P') kept++;
+        var range = sheet.getRange(idx + 2, 1, 1, 7);
+        range.setNumberFormats([['@', '@', '@', '@', 'General', '@', '@']]);
+        range.setValues([[e.date, e.id, p.name, mark || 'P', now, user, times]]);
+      }
+      saved++;
+    });
+    if (added.length) {
+      var block = sheet.getRange(sheet.getLastRow() + 1, 1, added.length, 7);
+      block.setNumberFormats(added.map(function() { return ['@', '@', '@', '@', 'General', '@', '@']; }));
+      block.setValues(added);
+    }
+    var late = attApplyLate_(sheet, entries);
+    return { ok: true, count: saved, kept: kept, late: late };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Writes L into the sheet for imported days with a late time-in. Returns how many.
+function attApplyLate_(sheet, entries) {
+  var wanted = {};
+  entries.forEach(function(e) { wanted[e.date + '|' + e.id] = true; });
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  var rows = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+  var punches = {};
+  rows.forEach(function(r) {
+    if (r[6]) (punches[r[1]] || (punches[r[1]] = {}))[formatDateKey_(r[0])] = r[6].toString();
+  });
+  var checks = {};
+  var count = 0;
+  rows.forEach(function(r, i) {
+    var date = formatDateKey_(r[0]);
+    if (!wanted[date + '|' + r[1]] || r[7] === 'manual' || !punches[r[1]]) return;
+    var day = (checks[r[1]] || (checks[r[1]] = attShiftCheck_(punches[r[1]])))[date];
+    if (!attHasLate_(day) || (r[3] !== 'P' && r[3] !== 'L')) return;
+    if (r[3] === 'P') sheet.getRange(i + 2, 4).setValue('L');
+    count++;
+  });
+  return count;
 }
 
 function saveAttendanceStaff(data) {
