@@ -2679,6 +2679,54 @@ function getPlaybookChecks(data) {
   return { ok: true, items: items };
 }
 
+// the row that holds the staff name on duty for each shift, one per date and department
+const PB_STAFF_ROW_ = '#staff';
+
+function pbCleanName_(v) {
+  return (v || '').toString().replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, 60);
+}
+
+function pbWriteRow_(sheet, rowNo, key, item) {
+  var range = sheet.getRange(rowNo, 1, 1, PB_HEADERS_.length);
+  range.setNumberFormat('@');
+  var out = [key.date, key.dept, item.q];
+  Object.keys(PB_COLS_).forEach(function(c) {
+    out[PB_COLS_[c]] = item[c];
+    out[PB_COLS_[c] + 1] = item[c + 'At'];
+  });
+  range.setValues([out]);
+  SpreadsheetApp.flush();
+}
+
+function setPlaybookStaff(data) {
+  data = data || {};
+  var key = pbCheckKey_(data);
+  if (key.error) return { ok: false, error: key.error };
+  var column = data.column;
+  if (['s1', 's2', 's3'].indexOf(column) === -1) return { ok: false, error: 'Invalid shift' };
+  var isAdmin = !!data.token && cnTokenValid_(data.token);
+  if (key.date > pbDay_(0)) return { ok: false, error: 'That date is in the future' };
+  if (!isAdmin && key.date < pbDay_(-1)) return { ok: false, error: 'Staff can only change today or yesterday' };
+  var name = pbCleanName_(data.name);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = pbSheet_();
+    var rows = sheet.getDataRange().getValues();
+    var at = -1;
+    for (var i = 1; i < rows.length; i++) {
+      if (pbText_(rows[i][0], 'yyyy-MM-dd') === key.date && pbText_(rows[i][1]) === key.dept && pbText_(rows[i][2]) === PB_STAFF_ROW_) { at = i; break; }
+    }
+    var item = pbItem_(at === -1 ? ['', '', PB_STAFF_ROW_] : rows[at]);
+    item[column] = name;
+    item[column + 'At'] = name ? Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') : '';
+    pbWriteRow_(sheet, at === -1 ? sheet.getLastRow() + 1 : at + 1, key, item);
+    return { ok: true, item: item };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function setPlaybookTick(data) {
   data = data || {};
   var key = pbCheckKey_(data);
@@ -2693,7 +2741,7 @@ function setPlaybookTick(data) {
   var name = '';
   if (checked) {
     name = column === 'admin' ? cnTokenUser_(data.token) : (data.name || '').toString();
-    name = name.replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, 60);
+    name = pbCleanName_(name);
     if (!name) return { ok: false, error: 'Please type your name first' };
   }
   var question = (data.question || '').toString();
@@ -2732,16 +2780,7 @@ function setPlaybookTick(data) {
     }
     item[column] = name;
     item[column + 'At'] = checked ? Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') : '';
-    var rowNo = at === -1 ? sheet.getLastRow() + 1 : at + 1;
-    var range = sheet.getRange(rowNo, 1, 1, PB_HEADERS_.length);
-    range.setNumberFormat('@');
-    var out = [key.date, key.dept, question];
-    Object.keys(PB_COLS_).forEach(function(c) {
-      out[PB_COLS_[c]] = item[c];
-      out[PB_COLS_[c] + 1] = item[c + 'At'];
-    });
-    range.setValues([out]);
-    SpreadsheetApp.flush();
+    pbWriteRow_(sheet, at === -1 ? sheet.getLastRow() + 1 : at + 1, key, item);
     return { ok: true, item: item };
   } finally {
     lock.releaseLock();

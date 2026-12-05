@@ -271,6 +271,14 @@
     .pb-missed .pb-who{ color:#b91c1c; font-weight:800; }
     .pb-group{ margin:18px 0 2px; padding-top:12px; border-top:3px solid #0e7490; }
     .pb-picked{ background:#0e7490 !important; color:#fff !important; }
+    .pb-names{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+    .pb-names input{ width:100%; min-width:0; }
+    #pbNames2 .pb-names-title{ margin:16px 0 4px; }
+    @media (max-width:600px){
+      .pb-names{ grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }
+      .pb-date{ grid-column:1 / -1; }
+      .pb-blank{ display:none; }
+    }
     .pb-lbl{ display:none; font-size:11px; font-weight:800; color:#0e7490; }
     @media (max-width:600px){
       .pb-row{ grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -2086,11 +2094,23 @@
 
         <div class="form-card" id="pbCard" style="margin-bottom:16px;">
           <div class="section-label" id="pbTitle" style="margin-top:0;">Checklist</div>
-          <div class="cn-grid2">
-            <div><div class="field-label">Date</div><input type="date" id="pbDate"></div>
-            <div><div class="field-label">Your name (staff)</div><input type="text" id="pbName" maxlength="60" autocomplete="off" placeholder="Type your name"></div>
+          <div id="pbStaff">
+            <div class="pb-names">
+              <div class="pb-date"><div class="field-label">Date</div><input type="date" id="pbDate"></div>
+              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
+            </div>
+            <div id="pbNames2" style="display:none;">
+              <div class="section-label pb-names-title">Nurse Assistant staff</div>
+              <div class="pb-names"><div class="pb-date pb-blank"></div>
+              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              </div>
+            </div>
           </div>
-          <div class="desc" style="margin:10px 0 0;">Tick your shift in order - no skipping. It saves automatically.</div>
+          <div class="desc" style="margin:10px 0 0;">Enter the staff name for the shift, then tick in order - no skipping. Names and ticks save automatically.</div>
           <div class="desc" id="pbProgress" style="margin:4px 0;"></div>
           <div id="pbWarn" class="pb-warn" style="display:none;" role="alert"></div>
           <div id="pbList"></div>
@@ -2111,7 +2131,7 @@
 
         <div id="cnLoginCard" class="form-card" style="margin-top:16px;">
           <div class="section-label" style="margin-top:0;">Admin Login</div>
-          <div class="desc" style="padding:0 4px 8px;">Staff tick their shift column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
+          <div class="desc" style="padding:0 4px 8px;">Staff enter their name and tick their shift column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
           <div class="field-label">Username</div>
           <input type="text" id="cnLoginUser" autocomplete="off">
           <div class="field-label">Password</div>
@@ -8178,6 +8198,49 @@ function roomsSaveAllFacilityFlags_(){
     var pbQueue = Promise.resolve();
     var pbDatePicked = false;
     var pbShowRating = false;
+    var pbNamePend = {};
+
+    function pbNameInput_(dept, col){
+      var slot = pbGroups_().indexOf(dept);
+      return document.querySelector('#pbStaff .pb-name[data-slot="' + slot + '"][data-col="' + col + '"]');
+    }
+
+    // Shows the saved staff names for the selected date; never overwrites a box being typed in.
+    function pbNamesFill_(){
+      var groups = pbGroups_(), date = pbDate_(), admin = cnHasToken_();
+      document.getElementById('pbNames2').style.display = groups.length > 1 ? 'block' : 'none';
+      document.querySelectorAll('#pbStaff .pb-name').forEach(function(el){
+        var dept = groups[Number(el.getAttribute('data-slot'))];
+        if(!dept) return;
+        var key = pbKey_(dept), col = el.getAttribute('data-col'), data = pbCache[key];
+        el.setAttribute('aria-label', cnLabel_(dept) + ' ' + col + ' staff name');
+        el.disabled = !data || (!admin && !pbStaffDateOk_(date));
+        if(document.activeElement === el && el.getAttribute('data-key') === key) return;
+        el.setAttribute('data-key', key);
+        var pend = pbNamePend[key + '|' + col];
+        el.value = pend !== undefined ? pend : ((data && data['#staff'] && data['#staff'][col]) || '');
+      });
+    }
+
+    function pbNameSave_(el){
+      var key = el.getAttribute('data-key');
+      if(!key) return;
+      var date = key.split('|')[0], dept = key.split('|')[1], col = el.getAttribute('data-col');
+      var name = el.value.trim(), id = key + '|' + col;
+      pbNamePend[id] = name;
+      pbMsg_('Saving name...');
+      pbQueue = pbQueue.then(function(){
+        return cnRun_('setPlaybookStaff', { date: date, department: dept, column: col, name: name, token: cnHasToken_() ? cnToken : '' }, 30000);
+      }).then(function(res){
+        if(!res || !res.ok) throw new Error((res && res.error) || 'Could not save the name.');
+        if(pbNamePend[id] === name) delete pbNamePend[id];
+        if(pbCache[key]) pbCache[key]['#staff'] = res.item;
+        pbMsg_('Saved.', 'success');
+      }).catch(function(){
+        // the typed name stays in the box so the ticks can still use it
+        pbMsg_('Name not saved yet. Check your connection and type it again.', 'error');
+      });
+    }
 
     function pbDate_(){
       var el = document.getElementById('pbDate');
@@ -8270,6 +8333,7 @@ function roomsSaveAllFacilityFlags_(){
       if(!box) return;
       var groups = pbGroups_(), date = pbDate_();
       var admin = cnHasToken_();
+      pbNamesFill_();
       document.getElementById('pbTitle').textContent = cnLabel_(groups[0]) + ' checklist';
       var head = '<div class="pb-row pb-head"><div>Item</div>' + PB_COLUMNS.map(function(c){ return '<div class="pb-col">' + c.label + '</div>'; }).join('') + '</div>';
       var count = { s1: 0, s2: 0, s3: 0, admin: 0 };
@@ -8333,11 +8397,14 @@ function roomsSaveAllFacilityFlags_(){
       var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
       var question = CN_QUESTIONS[dept][i];
       var checked = box.checked;
-      var nameEl = document.getElementById('pbName');
-      var name = nameEl.value.trim();
-      if(col !== 'admin' && checked && !name){
+      var nameEl = col === 'admin' ? null : pbNameInput_(dept, col);
+      var name = nameEl ? nameEl.value.trim() : '';
+      if(nameEl && checked && !name){
         box.checked = false;
-        pbMsg_('Type your name first, then tick.', 'error');
+        var label = PB_COLUMNS.filter(function(c){ return c.key === col; })[0].label;
+        var ask = 'Enter the ' + label + ' staff name for ' + cnLabel_(dept) + ' first, then tick.';
+        pbMsg_(ask, 'error');
+        alert(ask);
         nameEl.focus();
         return;
       }
@@ -8405,10 +8472,8 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     (function pbBoot_(){
-      var nameEl = document.getElementById('pbName');
-      try { nameEl.value = localStorage.getItem('pbName') || ''; } catch(e){}
-      nameEl.addEventListener('input', function(){
-        try { localStorage.setItem('pbName', nameEl.value); } catch(e){}
+      document.getElementById('pbStaff').addEventListener('change', function(e){
+        if(e.target.classList.contains('pb-name')) pbNameSave_(e.target);
       });
       document.getElementById('pbDate').addEventListener('change', function(){
         pbDatePicked = !!this.value && this.value !== cnToday_();
