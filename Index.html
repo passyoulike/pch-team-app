@@ -1688,7 +1688,8 @@
   .room-flag-x{position:absolute;top:-4px;right:-4px;background:#d93025;color:#fff;font-size:9px;font-weight:700;width:13px;height:13px;border-radius:50%;display:flex;align-items:center;justify-content:center;}
   .room-flag-checks{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 8px;margin-top:4px;font-size:11px;color:#1f2937;}
   .room-flag-check{display:inline-flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap;}
-  .room-flag-check input{margin:0;width:13px;height:13px;cursor:pointer;}
+  .room-flag-check input{margin:0;width:15px;height:15px;cursor:pointer;}
+  .room-flag-icon{font-size:16px;line-height:1;}
   .room-flag-save{width:100%;margin-top:5px;font-size:11px;padding:4px 6px;border:none;border-radius:6px;background:#0f6e8c;color:#fff;cursor:pointer;font-weight:600;}
   .room-flag-save:disabled{opacity:.6;cursor:default;}
   .room-bulk-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#e8f4f8;border:1px solid #b6dbe6;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12px;color:#0f4c5c;}
@@ -1706,7 +1707,7 @@
   }
   @media screen and (max-width:600px){
     .room-columns{display:block;column-count:2;column-gap:8px;}
-    .room-columns .room-type-group{break-inside:avoid;margin-bottom:8px;display:inline-block;width:100%;}
+    .room-columns .room-type-group{break-inside:avoid;margin-bottom:8px;}
   }
 </style>
 
@@ -4944,7 +4945,7 @@ function roomFlagsHtml_(r, admin){
     html += '<div class="room-flag-checks">';
     ROOM_FLAG_DEFS_.forEach(function(d){
       var bad = roomFlagDefect_(r, d.key);
-      html += '<label class="room-flag-check" title="Check if ' + d.label + ' has a defect"><input type="checkbox" data-facility="' + d.key + '" data-was="' + (bad ? '1' : '0') + '"' + (bad ? ' checked' : '') + '>' + d.icon + ' ' + d.label + '</label>';
+      html += '<label class="room-flag-check" title="Check if ' + d.label + ' has a defect"><input type="checkbox" data-facility="' + d.key + '" data-was="' + (bad ? '1' : '0') + '"' + (bad ? ' checked' : '') + ' aria-label="' + d.label + ' defect"><span class="room-flag-icon">' + d.icon + '</span></label>';
     });
     html += '</div>';
   }
