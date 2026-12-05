@@ -5277,9 +5277,27 @@ function roomsSaveAllFacilityFlags_(){
   });
 }
 
+    // Available beds come first; within each group the order is by room / bed number.
     function roomOrder_(a, b){
       function num(x){ return String(x.bed).replace(/^\s*bed\s*/i, '').trim(); }
-      return num(a).localeCompare(num(b), undefined, { numeric: true });
+      function taken(x){ return roomStatusName_(x.status) === 'Available' ? 0 : 1; }
+      return (taken(a) - taken(b)) || num(a).localeCompare(num(b), undefined, { numeric: true });
+    }
+
+    // Redraws the board so a bed moves to its new place, keeping issue ticks that are not saved yet.
+    function roomsReorder_(){
+      if(roomsEditKey || roomsGroupEdit) return;
+      var pending = roomsPendingFlagChanges_();
+      renderRoomsBoard();
+      if(!pending.length) return;
+      document.querySelectorAll('#roomsBoard .room-tile').forEach(function(tile){
+        pending.forEach(function(p){
+          if(tile.getAttribute('data-type') !== p.type || tile.getAttribute('data-bed') !== p.bed) return;
+          var cb = tile.querySelector('.room-flag-check input[data-facility="' + p.facility + '"]');
+          if(cb) cb.checked = p.defect;
+        });
+      });
+      roomsUpdateBulkBar_();
     }
 
     function renderRoomsBoard(){
@@ -5657,6 +5675,7 @@ function roomsSaveAllFacilityFlags_(){
             if(r.type === roomType && r.bed === bed) r.status = status;
           });
           renderCensus();
+          roomsReorder_();
         })
         .withFailureHandler(function(err){
           selectEl.disabled = false;
