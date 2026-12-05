@@ -5595,21 +5595,29 @@ function roomsSaveAllFacilityFlags_(){
       return roomStatusList_().filter(function(x){ return x.name === name; })[0] || null;
     }
 
-    // Open aircon reports, for Sir Weng.
+    // Open aircon reports and rooms under maintenance, for Sir Weng. Hidden when there are none.
     function airconReportsHtml_(rooms){
-      var list = rooms.filter(function(r){ return roomFlagDefect_(r, 'Aircon'); });
-      var h = '<div class="weng-card' + (list.length ? ' weng-open' : '') + '"><div class="weng-head"><div><div class="weng-title">Sir Weng</div><div class="weng-sub">Aircon reports to attend to</div></div><div class="weng-count">' + list.length + '</div></div>';
-      if(list.length){
-        h += '<ul>' + list.map(function(r){
+      var aircon = 0, maintenance = 0;
+      var list = [];
+      rooms.forEach(function(r){
+        var hot = roomFlagDefect_(r, 'Aircon');
+        var down = roomStatusName_(r.status) === 'Maintenance';
+        if(hot) aircon++;
+        if(down) maintenance++;
+        if(!hot && !down) return;
+        var notes = [];
+        if(hot){
           var days = r.aircon_date ? daysSince_(r.aircon_date) : null;
           var when = days === null ? '' : (days === 0 ? 'reported today' : 'reported ' + days + ' day' + (days === 1 ? '' : 's') + ' ago');
-          var note = [r.aircon_remarks || '', when].filter(function(x){ return x; }).join(' - ');
-          return '<li><strong>' + escapeHtml_(r.type.trim() + ' - ' + r.bed) + '</strong>' + (note ? ': ' + escapeHtml_(note) : '') + '</li>';
-        }).join('') + '</ul>';
-        h += '<button type="button" class="weng-btn" onclick="airconReportsOpen_()">Open Aircon Issue</button>';
-      } else {
-        h += '<div class="weng-none">No aircon reports.</div>';
-      }
+          notes.push(['Aircon', r.aircon_remarks || '', when].filter(function(x){ return x; }).join(' - '));
+        }
+        if(down) notes.push('Under maintenance');
+        list.push('<li><strong>' + escapeHtml_(r.type.trim() + ' - ' + r.bed) + '</strong>: ' + escapeHtml_(notes.join('; ')) + '</li>');
+      });
+      if(!list.length) return '';
+      var h = '<div class="weng-card weng-open"><div class="weng-head"><div><div class="weng-title">Sir Weng</div><div class="weng-sub">Aircon reports: ' + aircon + ' &middot; Under maintenance: ' + maintenance + '</div></div><div class="weng-count">' + list.length + '</div></div>';
+      h += '<ul>' + list.join('') + '</ul>';
+      if(aircon) h += '<button type="button" class="weng-btn" onclick="airconReportsOpen_()">Open Aircon Issue</button>';
       return h + '</div>';
     }
 
