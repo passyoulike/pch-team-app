@@ -2624,17 +2624,19 @@ function cnWriteQuestions_(sheet, q, c) {
   sheet.setFrozenRows(1);
 }
 
-// ----- Playbook daily checklist: one column for staff (name), one for admin -----
+// ----- Playbook daily checklist: a staff column per shift (name), one for admin -----
 const PB_SHEET_ = 'Playbook Checks';
-const PB_HEADERS_ = ['DATE', 'DEPARTMENT', 'QUESTION', 'STAFF NAME', 'STAFF TIME', 'ADMIN NAME', 'ADMIN TIME'];
+const PB_HEADERS_ = ['DATE', 'DEPARTMENT', 'QUESTION', '7AM-3PM NAME', '7AM-3PM TIME', 'ADMIN NAME', 'ADMIN TIME', '3PM-11PM NAME', '3PM-11PM TIME', '11PM-7AM NAME', '11PM-7AM TIME'];
+// zero-based position of each column's name cell; its time cell follows it
+const PB_COLS_ = { s1: 3, s2: 7, s3: 9, admin: 5 };
 const PB_TZ_ = 'Asia/Singapore';
 
 function pbSheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName(PB_SHEET_);
-  if (sheet) return sheet;
-  sheet = ss.insertSheet(PB_SHEET_);
-  sheet.getRange('A:G').setNumberFormat('@');
+  if (sheet && sheet.getRange(1, PB_HEADERS_.length).getValue() === PB_HEADERS_[PB_HEADERS_.length - 1]) return sheet;
+  if (!sheet) sheet = ss.insertSheet(PB_SHEET_);
+  sheet.getRange('A:K').setNumberFormat('@');
   sheet.getRange(1, 1, 1, PB_HEADERS_.length).setValues([PB_HEADERS_]);
   sheet.setFrozenRows(1);
   return sheet;
@@ -2650,13 +2652,12 @@ function pbText_(v, format) {
 }
 
 function pbItem_(row) {
-  return {
-    q: pbText_(row[2]),
-    staff: pbText_(row[3]),
-    staffAt: pbText_(row[4], 'yyyy-MM-dd HH:mm'),
-    admin: pbText_(row[5]),
-    adminAt: pbText_(row[6], 'yyyy-MM-dd HH:mm')
-  };
+  var item = { q: pbText_(row[2]) };
+  Object.keys(PB_COLS_).forEach(function(c) {
+    item[c] = pbText_(row[PB_COLS_[c]]);
+    item[c + 'At'] = pbText_(row[PB_COLS_[c] + 1], 'yyyy-MM-dd HH:mm');
+  });
+  return item;
 }
 
 function pbCheckKey_(data) {
@@ -2683,7 +2684,7 @@ function setPlaybookTick(data) {
   var key = pbCheckKey_(data);
   if (key.error) return { ok: false, error: key.error };
   var column = data.column;
-  if (column !== 'staff' && column !== 'admin') return { ok: false, error: 'Invalid column' };
+  if (!PB_COLS_.hasOwnProperty(column)) return { ok: false, error: 'Please reload the page, then tick again' };
   var isAdmin = !!data.token && cnTokenValid_(data.token);
   if (column === 'admin' && !isAdmin) return { ok: false, error: 'LOGIN_REQUIRED' };
   if (key.date > pbDay_(0)) return { ok: false, error: 'That date is in the future' };
@@ -2707,8 +2708,9 @@ function setPlaybookTick(data) {
     for (var i = 1; i < rows.length; i++) {
       if (pbText_(rows[i][0], 'yyyy-MM-dd') === key.date && pbText_(rows[i][1]) === key.dept && pbText_(rows[i][2]) === question) { at = i; break; }
     }
-    var item = at === -1 ? { q: question, staff: '', staffAt: '', admin: '', adminAt: '' } : pbItem_(rows[at]);
-    if (column === 'staff' && !isAdmin && item.admin) return { ok: false, error: 'Admin already checked this item', item: item };
+    var item = pbItem_(at === -1 ? ['', '', question] : rows[at]);
+    // staff may still fill an empty shift box after the admin tick, but not remove a tick the admin has seen
+    if (column !== 'admin' && !checked && !isAdmin && item.admin && item[column]) return { ok: false, error: 'Admin already checked this item', item: item };
     // two people ticking the same box: the first name stays
     if (checked && item[column]) return { ok: true, item: item };
     item[column] = name;
@@ -2716,7 +2718,12 @@ function setPlaybookTick(data) {
     var rowNo = at === -1 ? sheet.getLastRow() + 1 : at + 1;
     var range = sheet.getRange(rowNo, 1, 1, PB_HEADERS_.length);
     range.setNumberFormat('@');
-    range.setValues([[key.date, key.dept, question, item.staff, item.staffAt, item.admin, item.adminAt]]);
+    var out = [key.date, key.dept, question];
+    Object.keys(PB_COLS_).forEach(function(c) {
+      out[PB_COLS_[c]] = item[c];
+      out[PB_COLS_[c] + 1] = item[c + 'At'];
+    });
+    range.setValues([out]);
     SpreadsheetApp.flush();
     return { ok: true, item: item };
   } finally {

@@ -258,7 +258,7 @@
     .cn-banner.ok{ background:#f0fdf4; border-color:#86efac; color:#166534; }
     .cn-banner button{ margin-left:8px; padding:4px 12px; border-radius:8px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; cursor:pointer; font-size:12px; font-family:inherit; }
     .cn-grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-    .pb-row{ display:grid; grid-template-columns:minmax(0,1fr) 68px 68px; gap:6px; align-items:start; padding:10px 0; border-top:1px solid #eef2f6; }
+    .pb-row{ display:grid; grid-template-columns:minmax(0,1fr) repeat(4, 62px); gap:6px; align-items:start; padding:10px 0; border-top:1px solid #eef2f6; }
     .pb-row .cn-q{ margin:0; }
     .pb-head{ border-top:none; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#0e7490; }
     .pb-col{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:3px; cursor:pointer; }
@@ -266,6 +266,13 @@
     .pb-col input[type="checkbox"]:disabled{ cursor:default; }
     .pb-who{ font-size:10.5px; line-height:1.25; color:#6b7280; word-break:break-word; }
     .pb-done .cn-q{ color:#15803d; }
+    .pb-lbl{ display:none; font-size:11px; font-weight:800; color:#0e7490; }
+    @media (max-width:600px){
+      .pb-row{ grid-template-columns:repeat(4, minmax(0,1fr)); }
+      .pb-row > .cn-q{ grid-column:1 / -1; }
+      .pb-head{ display:none; }
+      .pb-lbl{ display:block; }
+    }
     .cn-item{ padding:12px 0; border-top:1px solid #eef2f6; }
     .cn-q{ font-size:13.5px; font-weight:600; color:#1f2937; margin-bottom:8px; line-height:1.35; }
     .cn-num{ display:inline-block; min-width:22px; color:#0e7490; font-weight:800; }
@@ -2079,7 +2086,8 @@
             <div><div class="field-label">Date</div><input type="date" id="pbDate"></div>
             <div><div class="field-label">Your name (staff)</div><input type="text" id="pbName" maxlength="60" autocomplete="off" placeholder="Type your name"></div>
           </div>
-          <div class="desc" id="pbProgress" style="margin:10px 0 4px;"></div>
+          <div class="desc" style="margin:10px 0 0;">Tick your shift - it saves automatically. Each day's list runs from 7am to 7am.</div>
+          <div class="desc" id="pbProgress" style="margin:4px 0;"></div>
           <div id="pbList"></div>
           <div class="status-msg" id="pbMsg"></div>
           <button type="button" class="admin-reset-btn" onclick="pbLoad_()">Refresh</button>
@@ -2093,7 +2101,7 @@
 
         <div id="cnLoginCard" class="form-card" style="margin-top:16px;">
           <div class="section-label" style="margin-top:0;">Admin Login</div>
-          <div class="desc" style="padding:0 4px 8px;">Staff tick their column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
+          <div class="desc" style="padding:0 4px 8px;">Staff tick their shift column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
           <div class="field-label">Username</div>
           <input type="text" id="cnLoginUser" autocomplete="off">
           <div class="field-label">Password</div>
@@ -8146,7 +8154,13 @@ function roomsSaveAllFacilityFlags_(){
       cnAuthReady.then(function(){ adminApplyAuth_(); });
     })();
 
-    // ----- Playbook daily checklist: Staff column (name) + Admin column -----
+    // ----- Playbook daily checklist: a staff column per shift (name) + Admin column -----
+    var PB_COLUMNS = [
+      { key: 's1', label: '7-3', long: '7am-3pm' },
+      { key: 's2', label: '3-11', long: '3pm-11pm' },
+      { key: 's3', label: '11-7', long: '11pm-7am' },
+      { key: 'admin', label: 'Admin', long: 'Admin' }
+    ];
     var pbCache = {};
     var pbBusy = {};
     var pbDatePicked = false;
@@ -8154,8 +8168,14 @@ function roomsSaveAllFacilityFlags_(){
 
     function pbDate_(){
       var el = document.getElementById('pbDate');
-      if(!pbDatePicked || !el.value) el.value = cnToday_();
+      if(!pbDatePicked || !el.value) el.value = pbShiftDay_();
       return el.value;
+    }
+
+    // The checklist day runs 7am to 7am, so the 11-7 shift stays on one list after midnight.
+    function pbShiftDay_(){
+      var d = new Date(Date.now() - 7 * 3600000);
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     }
 
     function pbKey_(){ return pbDate_() + '|' + cnActive; }
@@ -8179,24 +8199,23 @@ function roomsSaveAllFacilityFlags_(){
       var admin = cnHasToken_();
       document.getElementById('pbTitle').textContent = dept + ' checklist';
       var qs = CN_QUESTIONS[dept];
-      var h = '<div class="pb-row pb-head"><div>Item</div><div class="pb-col">Staff</div><div class="pb-col">Admin</div></div>';
-      var nStaff = 0, nAdmin = 0;
+      var h = '<div class="pb-row pb-head"><div>Item</div>' + PB_COLUMNS.map(function(c){ return '<div class="pb-col">' + c.label + '</div>'; }).join('') + '</div>';
+      var count = { s1: 0, s2: 0, s3: 0, admin: 0 };
       qs.forEach(function(q, i){
         var it = (data && data[q]) || {};
-        if(it.staff) nStaff++;
-        if(it.admin) nAdmin++;
-        var staffOff = !data || pbBusy[key + '|' + i + '|staff'] || (!admin && (!!it.admin || !pbStaffDateOk_(date)));
-        var adminOff = !data || pbBusy[key + '|' + i + '|admin'] || !admin;
         h += '<div class="pb-row' + (it.admin ? ' pb-done' : '') + '"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
-        [['staff', staffOff], ['admin', adminOff]].forEach(function(c){
-          var who = it[c[0]] || '', when = it[c[0] + 'At'] || '';
-          h += '<label class="pb-col"><input type="checkbox" data-i="' + i + '" data-col="' + c[0] + '"' + (who ? ' checked' : '') + (c[1] ? ' disabled' : '') + ' aria-label="' + (c[0] === 'staff' ? 'Staff' : 'Admin') + ' check for item ' + (i + 1) + '">';
+        PB_COLUMNS.forEach(function(c){
+          var who = it[c.key] || '', when = it[c.key + 'At'] || '';
+          if(who) count[c.key]++;
+          var off = !data || pbBusy[key + '|' + i + '|' + c.key];
+          if(!admin) off = off || c.key === 'admin' || !pbStaffDateOk_(date) || (!!it.admin && !!who);
+          h += '<label class="pb-col"><span class="pb-lbl">' + c.label + '</span><input type="checkbox" data-i="' + i + '" data-col="' + c.key + '"' + (who ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="' + c.long + ' check for item ' + (i + 1) + '">';
           h += '<span class="pb-who">' + escapeHtml_(who) + (when ? '<br>' + escapeHtml_(when.slice(11)) : '') + '</span></label>';
         });
         h += '</div>';
       });
       box.innerHTML = h;
-      document.getElementById('pbProgress').textContent = data ? 'Staff ' + nStaff + ' of ' + qs.length + ' - Admin ' + nAdmin + ' of ' + qs.length : 'Loading ticks...';
+      document.getElementById('pbProgress').textContent = data ? PB_COLUMNS.map(function(c){ return c.label + ': ' + count[c.key] + '/' + qs.length; }).join('  |  ') : 'Loading ticks...';
     }
 
     function pbLoad_(){
@@ -8223,7 +8242,7 @@ function roomsSaveAllFacilityFlags_(){
       var checked = box.checked;
       var nameEl = document.getElementById('pbName');
       var name = nameEl.value.trim();
-      if(col === 'staff' && checked && !name){
+      if(col !== 'admin' && checked && !name){
         box.checked = false;
         pbMsg_('Type your name first, then tick.', 'error');
         nameEl.focus();
@@ -8275,7 +8294,7 @@ function roomsSaveAllFacilityFlags_(){
         try { localStorage.setItem('pbName', nameEl.value); } catch(e){}
       });
       document.getElementById('pbDate').addEventListener('change', function(){
-        pbDatePicked = !!this.value && this.value !== cnToday_();
+        pbDatePicked = !!this.value && this.value !== pbShiftDay_();
         pbLoad_();
       });
       document.getElementById('pbList').addEventListener('change', function(e){
