@@ -2794,6 +2794,36 @@ function setPlaybookTick(data) {
   }
 }
 
+// ----- Playbook audit: raw checklist records for a date range (admin only) -----
+const PB_AUDIT_DEPTS_ = ['ER', 'ER Wardmen', 'Nurse Station', 'Bedside', 'Station Wardmen'];
+const PB_AUDIT_MAX_DAYS_ = 31;
+
+function getPlaybookAudit(data) {
+  if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var from = (data.from || '').toString();
+  var to = (data.to || '').toString();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return { ok: false, error: 'Choose a From date that is not after the To date' };
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 >= PB_AUDIT_MAX_DAYS_) return { ok: false, error: 'Choose ' + PB_AUDIT_MAX_DAYS_ + ' days or less' };
+  var all = cnQuestionsFromSheet_(cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID)));
+  var questions = {};
+  PB_AUDIT_DEPTS_.forEach(function(d) { questions[d] = all.questions[d] || []; });
+  var rows = pbSheet_().getDataRange().getValues();
+  var items = [];
+  var start = '';
+  for (var i = 1; i < rows.length; i++) {
+    var date = pbText_(rows[i][0], 'yyyy-MM-dd');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (!start || date < start) start = date;
+    var dept = pbText_(rows[i][1]);
+    if (date < from || date > to || PB_AUDIT_DEPTS_.indexOf(dept) === -1) continue;
+    var item = pbItem_(rows[i]);
+    item.date = date;
+    item.dept = dept;
+    items.push(item);
+  }
+  return { ok: true, depts: PB_AUDIT_DEPTS_, questions: questions, items: items, start: start };
+}
+
 function getChiefNurseQuestions() {
   var sheet = cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
   var data = cnQuestionsFromSheet_(sheet);

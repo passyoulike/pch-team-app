@@ -279,6 +279,22 @@
       .pb-date{ grid-column:1 / -1; }
       .pb-blank{ display:none; }
     }
+    @media (max-width:600px){
+      #auditSections th, #auditSections td, #auditStaff th, #auditStaff td{ padding:8px 4px; font-size:11.5px; letter-spacing:0; }
+      #auditSections td:first-child{ white-space:normal; max-width:84px; padding-left:8px; }
+      #auditStaff td:first-child{ white-space:normal; padding-left:8px; }
+    }
+    .audit-quick{ display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+    .audit-shift{ border:1px solid #e5e7eb; border-radius:12px; padding:9px 12px; margin-bottom:8px; background:#fff; font-size:13px; }
+    .audit-shift summary{ cursor:pointer; line-height:1.6; }
+    .audit-sub{ display:block; font-size:12px; color:#6b7280; }
+    .audit-badge{ display:inline-block; font-size:10.5px; font-weight:800; text-transform:uppercase; border-radius:999px; padding:1px 8px; margin-right:4px; }
+    .audit-badge.good{ background:#dcfce7; color:#166534; }
+    .audit-badge.ok{ background:#fef3c7; color:#92400e; }
+    .audit-badge.bad{ background:#fee2e2; color:#991b1b; }
+    .audit-badge.wait{ background:#e0f2fe; color:#075985; }
+    .audit-missed{ margin-top:8px; font-size:12.5px; color:#374151; }
+    .audit-missed ul{ margin:4px 0 0; padding-left:18px; }
     .pb-lbl{ display:none; font-size:11px; font-weight:800; color:#0e7490; }
     @media (max-width:600px){
       .pb-row{ grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -2104,7 +2120,26 @@
         <div class="tabs" id="cnSubTabs">
           <button class="tab-btn active" data-subtab="ER" onclick="switchCnSubTab('ER')">ER</button>
           <button class="tab-btn" data-subtab="Nurse Station" onclick="switchCnSubTab('Nurse Station')">Nurse Station</button>
-          <button class="tab-btn" data-subtab="Room Round" onclick="switchCnSubTab('Room Round')">Room Round</button>
+          <button class="tab-btn" data-subtab="Audit" onclick="switchCnSubTab('Audit')">AUDIT</button>
+        </div>
+
+        <div id="auditCard" class="form-card" style="display:none; margin-bottom:16px;">
+          <div class="section-label" style="margin-top:0;">Checklist Audit</div>
+          <div class="desc" id="auditNeedLogin" style="padding:0 4px;">Admin login is needed to view the audit.</div>
+          <div id="auditBody" style="display:none;">
+            <div class="cn-grid2">
+              <div><div class="field-label">From</div><input type="date" id="auditFrom"></div>
+              <div><div class="field-label">To</div><input type="date" id="auditTo"></div>
+            </div>
+            <div class="audit-quick">
+              <button type="button" class="cn-remark-btn" data-days="1">Today</button>
+              <button type="button" class="cn-remark-btn" data-days="7">Last 7 days</button>
+              <button type="button" class="cn-remark-btn" data-days="30">Last 30 days</button>
+              <button type="button" class="cn-remark-btn" data-days="0">Refresh</button>
+            </div>
+            <div class="status-msg" id="auditMsg"></div>
+            <div id="auditOut"></div>
+          </div>
         </div>
 
         <div class="form-card" id="pbCard" style="margin-bottom:16px;">
@@ -2151,7 +2186,7 @@
 
         <div id="cnLoginCard" class="form-card" style="margin-top:16px;">
           <div class="section-label" style="margin-top:0;">Admin Login</div>
-          <div class="desc" style="padding:0 4px 8px;">Staff enter their name and tick their shift column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
+          <div class="desc" style="padding:0 4px 8px;">Staff enter their name and tick their shift column without logging in. Admin login is needed for the Admin column, the audit, rating rounds and editing the questions.</div>
           <div class="field-label">Username</div>
           <input type="text" id="cnLoginUser" autocomplete="off">
           <div class="field-label">Password</div>
@@ -2167,7 +2202,6 @@
           <select id="cnEditDept" onchange="cnEditSwitch_()">
             <option value="ER">ER</option>
             <option value="Nurse Station">Nurse Station</option>
-            <option value="Room Round">Room Round</option>
             <option value="Bedside">Nurse Assistant</option>
             <option value="ER Wardmen">ER - Wardmen</option>
             <option value="Station Wardmen">Nurse Station - Wardmen</option>
@@ -6271,11 +6305,17 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function switchCnSubTab(sub){
-      cnActive = sub;
-      var tab = pbTabOf_(sub);
+      pbAudit = sub === 'Audit';
+      var tab = pbAudit ? sub : pbTabOf_(sub);
       document.querySelectorAll('#cnSubTabs .tab-btn').forEach(function(btn){
         btn.classList.toggle('active', btn.getAttribute('data-subtab') === tab);
       });
+      if(pbAudit){
+        pbApplyAuth_();
+        if(cnHasToken_()) auditLoad_();
+        return;
+      }
+      cnActive = sub;
       pbApplyAuth_();
       pbLoad_();
       cnLoadState_(sub).then(function(){
@@ -6286,7 +6326,7 @@ function roomsSaveAllFacilityFlags_(){
     function cnOpen_(){
       Promise.all([cnQuestionsReady, cnAuthReady]).then(function(){
         cnApplyAuth_();
-        switchCnSubTab(cnActive);
+        switchCnSubTab(pbAudit ? 'Audit' : cnActive);
         cnBanner_();
         cnSync_();
         cnFetchQuestions_();
@@ -6831,6 +6871,7 @@ function roomsSaveAllFacilityFlags_(){
       h += '<th>Average</th></tr></thead><tbody>';
       var overall = dates.map(function(){ return []; });
       ['ER', 'ER Wardmen', 'Nurse Station', 'Bedside', 'Station Wardmen', 'Room Round'].forEach(function(dept){
+        if(dept === 'Room Round' && !dates.some(function(d){ return byDate[d][dept]; })) return;
         h += '<tr><td>' + escapeHtml_(cnFullLabel_(dept)) + '</td>';
         var scores = [];
         dates.forEach(function(d, di){
@@ -8229,6 +8270,10 @@ function roomsSaveAllFacilityFlags_(){
     var pbQueue = Promise.resolve();
     var pbDatePicked = false;
     var pbShowRating = false;
+    var pbAudit = false;
+    var auditData = null;
+    var auditBusy = false;
+    var auditFilter = 'attention';
     var pbNamePend = {};
 
     function pbNameInput_(dept, col){
@@ -8510,6 +8555,15 @@ function roomsSaveAllFacilityFlags_(){
       var admin = cnHasToken_();
       var btn = document.getElementById('pbRatingBtn');
       if(!btn) return;
+      document.getElementById('pbCard').style.display = pbAudit ? 'none' : 'block';
+      document.getElementById('auditCard').style.display = pbAudit ? 'block' : 'none';
+      document.getElementById('auditNeedLogin').style.display = admin ? 'none' : 'block';
+      document.getElementById('auditBody').style.display = admin ? 'block' : 'none';
+      if(!admin){ auditData = null; document.getElementById('auditOut').innerHTML = ''; }
+      else if(pbAudit && !auditData && !auditBusy) auditLoad_();
+      var edit = document.getElementById('cnEditCard');
+      if(edit) edit.style.display = admin && !pbAudit ? 'block' : 'none';
+      if(pbAudit) admin = false;
       btn.style.display = admin ? 'inline-block' : 'none';
       btn.innerHTML = (pbShowRating ? '&#9662; Hide' : '&#9656; Open') + ' rating round (photos &amp; score)';
       document.getElementById('cnForm').style.display = admin && pbShowRating ? 'block' : 'none';
@@ -8526,7 +8580,197 @@ function roomsSaveAllFacilityFlags_(){
       pbApplyAuth_();
     }
 
+    function auditYmd_(d){
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+
+    function auditDate_(s){
+      var p = s.split('-');
+      return new Date(+p[0], +p[1] - 1, +p[2]);
+    }
+
+    function auditMsg_(text, cls){
+      var el = document.getElementById('auditMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function auditRange_(days){
+      var to = new Date(), from = new Date();
+      from.setDate(from.getDate() - (days - 1));
+      document.getElementById('auditFrom').value = auditYmd_(from);
+      document.getElementById('auditTo').value = auditYmd_(to);
+    }
+
+    function auditLoad_(){
+      if(!cnHasToken_() || auditBusy) return;
+      if(!document.getElementById('auditFrom').value) auditRange_(7);
+      var from = document.getElementById('auditFrom').value, to = document.getElementById('auditTo').value;
+      auditBusy = true;
+      auditMsg_('Loading...');
+      cnRun_('getPlaybookAudit', { token: cnToken, from: from, to: to }, 60000).then(function(res){
+        auditBusy = false;
+        if(res && res.ok){
+          res.from = from;
+          res.to = to;
+          auditData = res;
+          auditMsg_('');
+          auditRender_();
+        } else if(res && res.error === 'LOGIN_REQUIRED'){
+          cnClearToken_();
+          cnApplyAuth_();
+        } else {
+          auditData = null;
+          document.getElementById('auditOut').innerHTML = '';
+          auditMsg_((res && res.error) || 'Could not load the audit.', 'error');
+        }
+      }).catch(function(){
+        auditBusy = false;
+        auditMsg_('Could not load the audit. Check your connection and tap Refresh.', 'error');
+      });
+    }
+
+    // One record per date + section + shift, judged against the current checklist.
+    function auditShifts_(data, now){
+      var rows = {};
+      data.items.forEach(function(it){
+        var k = it.date + '|' + it.dept;
+        (rows[k] = rows[k] || {})[it.q] = it;
+      });
+      var out = [];
+      var first = data.start && data.start > data.from ? data.start : data.from;
+      if(!data.start) return out;
+      var last = data.to < auditYmd_(now) ? data.to : auditYmd_(now);
+      for(var day = auditDate_(last); auditYmd_(day) >= first; day.setDate(day.getDate() - 1)){
+        var date = auditYmd_(day);
+        data.depts.forEach(function(dept){
+          var qs = data.questions[dept] || [];
+          if(!qs.length) return;
+          var map = rows[date + '|' + dept] || {};
+          PB_COLUMNS.forEach(function(c, n){
+            if(c.key === 'admin') return;
+            var from = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 7 + n * 8);
+            var until = new Date(from.getTime() + 8 * 3600000);
+            var done = 0, verified = 0, missed = [], names = [];
+            var assigned = (map['#staff'] && map['#staff'][c.key]) || '';
+            if(assigned) names.push(assigned);
+            qs.forEach(function(q, i){
+              var it = map[q] || {};
+              if(it.admin) verified++;
+              if(!it[c.key]){ missed.push((i + 1) + '. ' + q); return; }
+              done++;
+              if(!assigned && names.indexOf(it[c.key]) === -1) names.push(it[c.key]);
+            });
+            var status = done === qs.length ? 'Complete' : now >= until ? (done ? 'Incomplete' : 'Not done') : now >= from ? 'In progress' : 'Upcoming';
+            if(status === 'Upcoming' && !done && !names.length) return;
+            out.push({ date: date, dept: dept, col: c.key, shift: c.label, names: names, done: done, total: qs.length, verified: verified, missed: missed, status: status,
+              counted: status === 'Complete' || status === 'Incomplete' || status === 'Not done' });
+          });
+        });
+      }
+      return out;
+    }
+
+    function auditSum_(list){
+      var s = { shifts: 0, complete: 0, incomplete: 0, none: 0, done: 0, total: 0, verified: 0 };
+      list.forEach(function(r){
+        if(!r.counted) return;
+        s.shifts++;
+        if(r.status === 'Complete') s.complete++;
+        else if(r.status === 'Incomplete') s.incomplete++;
+        else s.none++;
+        s.done += r.done; s.total += r.total; s.verified += r.verified;
+      });
+      return s;
+    }
+
+    function auditCell_(done, total){
+      if(!total) return '<td>&mdash;</td>';
+      var pct = Math.floor(done / total * 100);
+      return '<td class="cn-score ' + cnScoreClass_(pct) + '">' + pct + '%<small>' + done + '/' + total + '</small></td>';
+    }
+
+    function auditDay_(date){
+      return auditDate_(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function auditRender_(){
+      var box = document.getElementById('auditOut');
+      if(!auditData){ box.innerHTML = ''; return; }
+      var list = auditShifts_(auditData, new Date());
+      if(!list.length){
+        box.innerHTML = '<div class="desc" style="padding:8px 4px;">Nothing to audit in this period yet. Either no shift has started, or the dates are before the checklist was first used.</div>';
+        return;
+      }
+      var all = auditSum_(list);
+      function tile(v, label, cls){ return '<div class="census-tile ' + (cls || '') + '"><div class="census-count">' + v + '</div><div class="census-label">' + label + '</div></div>'; }
+      function pct(a, b){ return b ? Math.floor(a / b * 100) + '%' : '&mdash;'; }
+      var h = '<div class="census-grid" style="margin-top:10px;">' +
+        tile(pct(all.done, all.total), 'Staff adherence') +
+        tile(all.complete + '/' + all.shifts, 'Shifts complete', 'census-available') +
+        tile(all.incomplete, 'Incomplete', 'census-occupied') +
+        tile(all.none, 'Not done', 'census-outoforder') +
+        tile(pct(all.verified, all.total), 'Admin verified') + '</div>';
+
+      h += '<div class="section-label">By section and shift</div><div class="cn-report-wrap"><table class="cn-report" id="auditSections"><thead><tr><th>Section</th><th>7-3</th><th>3-11</th><th>11-7</th><th>Overall</th><th>Admin</th></tr></thead><tbody>';
+      auditData.depts.forEach(function(dept){
+        var mine = list.filter(function(r){ return r.dept === dept; });
+        h += '<tr><td>' + escapeHtml_(cnFullLabel_(dept)) + '</td>';
+        ['s1', 's2', 's3'].forEach(function(col){
+          var s = auditSum_(mine.filter(function(r){ return r.col === col; }));
+          h += auditCell_(s.done, s.total);
+        });
+        var t = auditSum_(mine);
+        h += auditCell_(t.done, t.total) + auditCell_(t.verified, t.total) + '</tr>';
+      });
+      h += '</tbody></table></div>';
+
+      var people = {};
+      list.forEach(function(r){
+        if(!r.counted) return;
+        r.names.forEach(function(n){
+          var k = n.toLowerCase();
+          (people[k] = people[k] || { name: n, list: [] }).list.push(r);
+        });
+      });
+      var staff = Object.keys(people).map(function(k){ var s = auditSum_(people[k].list); s.name = people[k].name; return s; });
+      staff.sort(function(a, b){ return (a.done / a.total - b.done / b.total) || a.name.localeCompare(b.name); });
+      h += '<div class="section-label">By staff (lowest first)</div>';
+      if(staff.length){
+        h += '<div class="cn-report-wrap"><table class="cn-report" id="auditStaff"><thead><tr><th>Staff</th><th>Shifts</th><th>Complete</th><th>Adherence</th></tr></thead><tbody>';
+        staff.forEach(function(s){
+          h += '<tr><td>' + escapeHtml_(s.name) + '</td><td>' + s.shifts + '</td><td>' + s.complete + '</td>' + auditCell_(s.done, s.total) + '</tr>';
+        });
+        h += '</tbody></table></div>';
+      } else {
+        h += '<div class="desc" style="padding:0 4px;">No staff names recorded in finished shifts yet.</div>';
+      }
+
+      var shown = auditFilter === 'all' ? list : list.filter(function(r){ return r.status !== 'Complete'; });
+      h += '<div class="section-label">Shift log</div><div class="audit-quick"><button type="button" class="cn-remark-btn' + (auditFilter === 'all' ? '' : ' pb-picked') + '" data-filter="attention">Needs attention</button><button type="button" class="cn-remark-btn' + (auditFilter === 'all' ? ' pb-picked' : '') + '" data-filter="all">All shifts</button></div>';
+      if(!shown.length) h += '<div class="desc" style="padding:0 4px;">Every shift in this period is complete.</div>';
+      shown.forEach(function(r){
+        var cls = r.status === 'Complete' ? 'good' : r.status === 'Incomplete' ? 'ok' : r.status === 'Not done' ? 'bad' : 'wait';
+        h += '<details class="audit-shift"><summary><span class="audit-badge ' + cls + '">' + r.status + '</span> <strong>' + escapeHtml_(auditDay_(r.date)) + ' &middot; ' + r.shift + ' &middot; ' + escapeHtml_(cnFullLabel_(r.dept)) + '</strong>' +
+          '<span class="audit-sub">' + (r.names.length ? escapeHtml_(r.names.join(', ')) : 'No name entered') + ' &middot; ticked ' + r.done + '/' + r.total + ' &middot; admin ' + r.verified + '/' + r.total + '</span></summary>';
+        h += r.missed.length ? '<div class="audit-missed"><div>Not ticked:</div><ul>' + r.missed.map(function(m){ return '<li>' + escapeHtml_(m) + '</li>'; }).join('') + '</ul></div>' : '<div class="audit-missed">All items ticked.</div>';
+        h += '</details>';
+      });
+      h += '<div class="desc" style="padding:10px 4px 0;">Adherence counts finished shifts only, measured against the current checklist questions. An 11-7 shift is finished at 7am the next day.</div>';
+      box.innerHTML = h;
+    }
+
     (function pbBoot_(){
+      document.getElementById('auditCard').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button');
+        if(!b) return;
+        var filter = b.getAttribute('data-filter'), days = b.getAttribute('data-days');
+        if(filter){ auditFilter = filter; auditRender_(); }
+        else if(days !== null){ if(Number(days)) auditRange_(Number(days)); auditLoad_(); }
+      });
+      ['auditFrom', 'auditTo'].forEach(function(id){
+        document.getElementById(id).addEventListener('change', function(){ auditLoad_(); });
+      });
       document.getElementById('pbStaff').addEventListener('change', function(e){
         if(e.target.classList.contains('pb-name')) pbNameSave_(e.target);
       });
