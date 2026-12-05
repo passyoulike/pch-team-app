@@ -1694,6 +1694,20 @@
   .room-bulk-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#e8f4f8;border:1px solid #b6dbe6;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12px;color:#0f4c5c;}
   .room-bulk-bar .room-flag-save{width:auto;margin:0;padding:7px 16px;font-size:12px;}
   .room-tile-pending{outline:2px dashed #f0a500;outline-offset:-2px;}
+  .room-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;align-items:start;margin-top:10px;}
+  .room-columns .room-type-group{min-width:0;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:8px;margin:0;}
+  .room-columns .room-type-heading{margin:0 0 8px;padding:8px 6px;background:#0e7490;color:#fff;border-radius:9px;text-align:center;line-height:1.35;}
+  .room-columns .room-grid{grid-template-columns:minmax(0,1fr);margin-bottom:0;}
+  .room-columns .room-heading-btn{display:block;margin:6px auto 0;}
+  .room-columns .room-heading-edit{display:flex;flex-wrap:wrap;gap:6px;background:#f1f5f9;}
+  .room-columns .room-heading-edit input{width:100%;min-width:0;}
+  @media screen and (min-width:900px){
+    #roomsBoard{width:min(1300px, calc(100vw - 28px));margin-left:calc((100% - min(1300px, 100vw - 28px)) / 2);}
+  }
+  @media screen and (max-width:600px){
+    .room-columns{display:block;column-count:2;column-gap:8px;}
+    .room-columns .room-type-group{break-inside:avoid;margin-bottom:8px;display:inline-block;width:100%;}
+  }
 </style>
 
 </head>
@@ -4919,15 +4933,13 @@ function roomFlagDefect_(r, facility){
 
 function roomFlagsHtml_(r, admin){
   var t = escapeJs_(r.type), b = escapeJs_(r.bed);
-  var html = '<div class="room-flags">';
+  var bad = '';
   ROOM_FLAG_DEFS_.forEach(function(d){
     if(roomFlagDefect_(r, d.key)){
-      html += '<span class="room-flag room-flag-bad" title="' + d.label + ' defect">' + d.icon + '<span class="room-flag-x">!</span></span>';
-    } else {
-      html += '<span class="room-flag room-flag-ok" title="' + d.label + ' OK">⭐</span>';
+      bad += '<span class="room-flag room-flag-bad" title="' + d.label + ' defect">' + d.icon + '<span class="room-flag-x">!</span></span>';
     }
   });
-  html += '</div>';
+  var html = bad ? '<div class="room-flags">' + bad + '</div>' : '';
   if(admin){
     html += '<div class="room-flag-checks">';
     ROOM_FLAG_DEFS_.forEach(function(d){
@@ -5017,6 +5029,11 @@ function roomsSaveAllFacilityFlags_(){
   });
 }
 
+    function roomOrder_(a, b){
+      function num(x){ return String(x.bed).replace(/^\s*bed\s*/i, '').trim(); }
+      return num(a).localeCompare(num(b), undefined, { numeric: true });
+    }
+
     function renderRoomsBoard(){
       var board = document.getElementById('roomsBoard');
       var admin = cnHasToken_();
@@ -5042,7 +5059,9 @@ function roomsSaveAllFacilityFlags_(){
           html += '</div>';
         }
         html += '<div class="room-grid">';
-        roomsData.filter(function(r){ return r.type === t; }).forEach(function(r){
+        var inType = roomsData.filter(function(r){ return r.type === t; });
+        var firstInSheet = inType[0];
+        inType.slice().sort(roomOrder_).forEach(function(r){
           var status = r.status || '';
           var attrs = ' data-type="' + escapeHtml_(r.type) + '" data-bed="' + escapeHtml_(r.bed) + '"';
           if(admin && roomsEditKey === roomsKey_(r.type, r.bed)){
@@ -5056,7 +5075,7 @@ function roomsSaveAllFacilityFlags_(){
           html += '<div class="room-tile"' + attrs + '>';
           html += '<span class="room-tile-bed">' + escapeHtml_(r.bed) + '</span>';
           html += '<select class="inline-status-select ' + statusSelectClass(status) + '" onchange="updateInlineStatus(this, \'' + escapeJs_(t) + '\', \'' + escapeJs_(r.bed) + '\')">' + buildStatusOptionsHtml(status) + '</select>';
-          if(!/ward/i.test(t) || r === roomsData.filter(function(x){ return x.type === t; })[0]) html += roomFlagsHtml_(r, true);
+          if(!/ward/i.test(t) || r === firstInSheet) html += roomFlagsHtml_(r, true);
           if(admin){
             html += '<div class="room-tile-tools"><button type="button" data-act="edit" title="Rename this bed">&#9998;</button><button type="button" class="room-del" data-act="del" title="Remove room">&times;</button></div>';
           }
@@ -5064,7 +5083,7 @@ function roomsSaveAllFacilityFlags_(){
         });
         html += '</div></div>';
       });
-      board.innerHTML = roomsBulkBarHtml_(true) + html;
+      board.innerHTML = roomsBulkBarHtml_(true) + '<div class="room-columns">' + html + '</div>';
     }
 
     (function roomsBoot_(){
