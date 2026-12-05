@@ -273,7 +273,7 @@
     .pb-picked{ background:#0e7490 !important; color:#fff !important; }
     .pb-names{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
     .pb-names input{ width:100%; min-width:0; }
-    #pbNames2 .pb-names-title{ margin:16px 0 4px; }
+    #pbStaff .pb-names-title{ margin:16px 0 4px; }
     @media (max-width:600px){
       .pb-names{ grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }
       .pb-date{ grid-column:1 / -1; }
@@ -2102,11 +2102,19 @@
               <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
             </div>
             <div id="pbNames2" style="display:none;">
-              <div class="section-label pb-names-title">Nurse Assistant staff</div>
+              <div class="section-label pb-names-title"></div>
               <div class="pb-names"><div class="pb-date pb-blank"></div>
               <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
               <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
               <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              </div>
+            </div>
+            <div id="pbNames3" style="display:none;">
+              <div class="section-label pb-names-title"></div>
+              <div class="pb-names"><div class="pb-date pb-blank"></div>
+              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
+              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
               </div>
             </div>
           </div>
@@ -2120,10 +2128,7 @@
 
         <button type="button" class="cn-remark-btn" id="pbRatingBtn" style="display:none; margin-bottom:10px;" onclick="pbToggleRating_()"></button>
 
-        <div id="pbRatingPick" style="display:none; gap:8px; margin-bottom:10px;">
-          <button type="button" class="cn-remark-btn" data-rate="Nurse Station" onclick="switchCnSubTab('Nurse Station')">Nurse Station</button>
-          <button type="button" class="cn-remark-btn" data-rate="Bedside" onclick="switchCnSubTab('Bedside')">Nurse Assistant</button>
-        </div>
+        <div id="pbRatingPick" style="display:none; gap:8px; flex-wrap:wrap; margin-bottom:10px;"></div>
 
         <div class="form-card" id="cnForm" style="display:none;">
           <div class="desc" style="padding:0 4px;">Loading checklist...</div>
@@ -2149,6 +2154,8 @@
             <option value="Nurse Station">Nurse Station</option>
             <option value="Room Round">Room Round</option>
             <option value="Bedside">Nurse Assistant</option>
+            <option value="ER Wardmen">ER - Wardmen</option>
+            <option value="Station Wardmen">Nurse Station - Wardmen</option>
           </select>
           <div id="cnEditList"></div>
           <div class="cn-edit-actions">
@@ -5886,7 +5893,7 @@ function roomsSaveAllFacilityFlags_(){
     // ===== CHIEF NURSE ROUNDS (offline-safe: rounds are queued on this device until they upload) =====
     var CN_SHIFTS = ['7am-3pm', '3pm-11pm', '11pm-7am'];
     var CN_MAX_PHOTOS = 3;
-    var CN_DEPTS = ['ER', 'Nurse Station', 'Room Round', 'Bedside'];
+    var CN_DEPTS = ['ER', 'Nurse Station', 'Room Round', 'Bedside', 'ER Wardmen', 'Station Wardmen'];
     var CN_QUESTIONS = {
       'ER': [
         'Triage area staffed, triage tags/forms available',
@@ -5940,6 +5947,10 @@ function roomsSaveAllFacilityFlags_(){
         'Timely termination of IV'
       ]
     };
+
+    // Wardmen lists start as a copy of Room Round; each keeps its own ticks.
+    CN_QUESTIONS['ER Wardmen'] = CN_QUESTIONS['Room Round'].slice();
+    CN_QUESTIONS['Station Wardmen'] = CN_QUESTIONS['Room Round'].slice();
 
     var cnState = {};
     var cnActive = 'ER';
@@ -6241,7 +6252,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function switchCnSubTab(sub){
       cnActive = sub;
-      var tab = sub === 'Bedside' ? 'Nurse Station' : sub;
+      var tab = pbTabOf_(sub);
       document.querySelectorAll('#cnSubTabs .tab-btn').forEach(function(btn){
         btn.classList.toggle('active', btn.getAttribute('data-subtab') === tab);
       });
@@ -6267,7 +6278,7 @@ function roomsSaveAllFacilityFlags_(){
       var dept = cnActive, st = cnState[dept], qs = CN_QUESTIONS[dept], ch = CN_CHOICES[dept];
       var h = '';
       if(!cnHasToken_()){
-        h += '<div class="section-label" style="margin:0 0 4px;">' + escapeHtml_(cnLabel_(dept)) + ' checklist</div>';
+        h += '<div class="section-label" style="margin:0 0 4px;">' + escapeHtml_(cnFullLabel_(dept)) + ' checklist</div>';
         h += '<div class="desc" style="margin:0 0 8px;">View only. The first choice of each question counts toward the score.</div>';
         qs.forEach(function(q, i){
           h += '<div class="cn-item"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
@@ -6282,7 +6293,7 @@ function roomsSaveAllFacilityFlags_(){
       h += '</select></div></div>';
       h += '<div class="field-label">Rounded by (optional)</div>';
       h += '<input type="text" data-cnfield="roundedBy" autocomplete="off" placeholder="Name" value="' + escapeHtml_(st.roundedBy) + '">';
-      h += '<div class="section-label" style="margin:18px 0 4px;">' + escapeHtml_(cnLabel_(dept)) + ' rating round</div>';
+      h += '<div class="section-label" style="margin:18px 0 4px;">' + escapeHtml_(cnFullLabel_(dept)) + ' rating round</div>';
       h += '<div class="desc" id="cnProgress" style="margin:0 0 4px;"></div>';
       qs.forEach(function(q, i){
         h += '<div class="cn-item" data-i="' + i + '">';
@@ -6799,8 +6810,8 @@ function roomsSaveAllFacilityFlags_(){
       });
       h += '<th>Average</th></tr></thead><tbody>';
       var overall = dates.map(function(){ return []; });
-      ['ER', 'Nurse Station', 'Bedside', 'Room Round'].forEach(function(dept){
-        h += '<tr><td>' + escapeHtml_(cnLabel_(dept)) + '</td>';
+      ['ER', 'ER Wardmen', 'Nurse Station', 'Bedside', 'Station Wardmen', 'Room Round'].forEach(function(dept){
+        h += '<tr><td>' + escapeHtml_(cnFullLabel_(dept)) + '</td>';
         var scores = [];
         dates.forEach(function(d, di){
           var c = byDate[d][dept];
@@ -6841,7 +6852,7 @@ function roomsSaveAllFacilityFlags_(){
       var p = date.split('-');
       var dt = new Date(+p[0], +p[1] - 1, +p[2]);
       var label = dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-      var h = '<div class="cn-detail-card"><div class="cn-detail-title">' + escapeHtml_(cnLabel_(dept)) + ' - ' + escapeHtml_(label) + ' - ' + Math.round(c.yes / c.total * 100) + '% (' + c.yes + ' of ' + c.total + ' Yes)</div>';
+      var h = '<div class="cn-detail-card"><div class="cn-detail-title">' + escapeHtml_(cnFullLabel_(dept)) + ' - ' + escapeHtml_(label) + ' - ' + Math.round(c.yes / c.total * 100) + '% (' + c.yes + ' of ' + c.total + ' Yes)</div>';
       c.rounds.forEach(function(r){
         var meta = [r.shift, r.room ? 'Room ' + r.room : '', r.roundedBy ? 'Rounded by ' + r.roundedBy : ''].filter(function(x){ return x; }).join(' - ');
         h += '<div class="cn-detail-round"><div class="cn-detail-meta">' + escapeHtml_(meta) + '</div>';
@@ -8208,7 +8219,11 @@ function roomsSaveAllFacilityFlags_(){
     // Shows the saved staff names for the selected date; never overwrites a box being typed in.
     function pbNamesFill_(){
       var groups = pbGroups_(), date = pbDate_(), admin = cnHasToken_();
-      document.getElementById('pbNames2').style.display = groups.length > 1 ? 'block' : 'none';
+      [1, 2].forEach(function(g){
+        var block = document.getElementById('pbNames' + (g + 1));
+        block.style.display = groups[g] ? 'block' : 'none';
+        if(groups[g]) block.querySelector('.pb-names-title').textContent = cnLabel_(groups[g]) + ' staff';
+      });
       document.querySelectorAll('#pbStaff .pb-name').forEach(function(el){
         var dept = groups[Number(el.getAttribute('data-slot'))];
         if(!dept) return;
@@ -8248,11 +8263,29 @@ function roomsSaveAllFacilityFlags_(){
       return el.value;
     }
 
-    // Bedside is stored as its own list but shown inside Nurse Station as "Nurse Assistant".
-    function cnLabel_(dept){ return dept === 'Bedside' ? 'Nurse Assistant' : dept; }
+    // Some lists are shown as sections inside another sub-tab.
+    function cnLabel_(dept){
+      if(dept === 'Bedside') return 'Nurse Assistant';
+      return dept === 'ER Wardmen' || dept === 'Station Wardmen' ? 'Wardmen' : dept;
+    }
+
+    // Name that also says where the section sits, for the report and the question editor.
+    function cnFullLabel_(dept){
+      if(dept === 'ER Wardmen') return 'ER - Wardmen';
+      if(dept === 'Station Wardmen') return 'Nurse Station - Wardmen';
+      return cnLabel_(dept);
+    }
+
+    function pbTabOf_(dept){
+      if(dept === 'ER Wardmen') return 'ER';
+      return dept === 'Bedside' || dept === 'Station Wardmen' ? 'Nurse Station' : dept;
+    }
 
     function pbGroups_(){
-      return cnActive === 'Nurse Station' || cnActive === 'Bedside' ? ['Nurse Station', 'Bedside'] : [cnActive];
+      var tab = pbTabOf_(cnActive);
+      if(tab === 'ER') return ['ER', 'ER Wardmen'];
+      if(tab === 'Nurse Station') return ['Nurse Station', 'Bedside', 'Station Wardmen'];
+      return [tab];
     }
 
     function pbKey_(dept){ return pbDate_() + '|' + dept; }
@@ -8462,7 +8495,9 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('cnForm').style.display = admin && pbShowRating ? 'block' : 'none';
       var pick = document.getElementById('pbRatingPick');
       pick.style.display = admin && pbShowRating && pbGroups_().length > 1 ? 'flex' : 'none';
-      pick.querySelectorAll('[data-rate]').forEach(function(b){ b.classList.toggle('pb-picked', b.getAttribute('data-rate') === cnActive); });
+      pick.innerHTML = pbGroups_().map(function(d){
+        return '<button type="button" class="cn-remark-btn' + (d === cnActive ? ' pb-picked' : '') + '" data-rate="' + d + '">' + escapeHtml_(cnLabel_(d)) + '</button>';
+      }).join('');
       pbRender_();
     }
 
@@ -8478,6 +8513,10 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('pbDate').addEventListener('change', function(){
         pbDatePicked = !!this.value && this.value !== cnToday_();
         pbLoad_();
+      });
+      document.getElementById('pbRatingPick').addEventListener('click', function(e){
+        var d = e.target.getAttribute('data-rate');
+        if(d) switchCnSubTab(d);
       });
       document.getElementById('pbList').addEventListener('change', function(e){
         if(e.target.type === 'checkbox') pbTick_(e.target);

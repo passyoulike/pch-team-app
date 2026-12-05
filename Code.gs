@@ -2001,7 +2001,9 @@ function getActivities(type) {
   return out;
 }
 
-var CN_DEPARTMENTS_ = ['ER', 'Nurse Station', 'Room Round', 'Bedside'];
+var CN_DEPARTMENTS_ = ['ER', 'Nurse Station', 'Room Round', 'Bedside', 'ER Wardmen', 'Station Wardmen'];
+// lists that start as a copy of another list until their own questions are saved
+var CN_COPY_OF_ = { 'ER Wardmen': 'Room Round', 'Station Wardmen': 'Room Round' };
 var CN_SHIFTS_ = ['7am-3pm', '3pm-11pm', '11pm-7am'];
 var CN_SHEET_NAME_ = 'Chief Nurse Rounds';
 var CN_HEADERS_ = ['Timestamp', 'Date', 'Shift', 'Department', 'Room', 'Rounded By', 'Yes', 'No', 'Total', 'Score %', 'Job ID', 'Answers (JSON)', 'Overall Remarks', 'Item Remarks'];
@@ -2580,8 +2582,13 @@ function cnQuestionsFromSheet_(sheet) {
     });
   }
   CN_DEPARTMENTS_.forEach(function(d) {
-    if (!q[d].length) {
-      q[d] = (CN_Q_DEFAULTS_[d] || []).slice();
+    if (q[d].length) return;
+    var from = CN_COPY_OF_[d];
+    if (from && q[from].length) {
+      q[d] = q[from].slice();
+      c[d] = c[from].map(function(x) { return x.slice(); });
+    } else {
+      q[d] = (CN_Q_DEFAULTS_[from || d] || []).slice();
       c[d] = q[d].map(function() { return CN_DEFAULT_CHOICES_.slice(); });
     }
   });
@@ -2600,7 +2607,7 @@ function cnQuestionsSheet_(ss) {
     var q = {};
     var c = {};
     CN_DEPARTMENTS_.forEach(function(d) {
-      q[d] = (CN_Q_DEFAULTS_[d] || []).slice();
+      q[d] = (CN_Q_DEFAULTS_[CN_COPY_OF_[d] || d] || []).slice();
       c[d] = q[d].map(function() { return CN_DEFAULT_CHOICES_.slice(); });
     });
     cnWriteQuestions_(sheet, q, c);
