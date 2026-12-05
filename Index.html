@@ -295,6 +295,39 @@
     .audit-badge.wait{ background:#e0f2fe; color:#075985; }
     .audit-missed{ margin-top:8px; font-size:12.5px; color:#374151; }
     .audit-missed ul{ margin:4px 0 0; padding-left:18px; }
+    .br-head{ margin-bottom:16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:10px; background:#0e7490; color:#fff; border-radius:16px; padding:16px 18px; }
+    .br-title{ font-size:20px; font-weight:800; }
+    .br-sub{ font-size:12px; opacity:0.9; }
+    .br-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+    .br-kpis{ display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:10px; }
+    @media (max-width:600px){ .br-kpis{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .br-kpi{ background:#fff; border:1px solid #e5e7eb; border-top:4px solid #0e7490; border-radius:14px; padding:12px; }
+    .br-kpi.good{ border-top-color:#16a34a; } .br-kpi.ok{ border-top-color:#d97706; } .br-kpi.bad{ border-top-color:#dc2626; }
+    .br-kpi.good .br-kpi-value{ color:#166534; } .br-kpi.ok .br-kpi-value{ color:#92400e; } .br-kpi.bad .br-kpi-value{ color:#991b1b; }
+    .br-kpi-label{ font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:#6b7280; }
+    .br-kpi-value{ font-size:28px; font-weight:800; color:#111827; line-height:1.25; }
+    .br-kpi-sub{ font-size:11.5px; color:#6b7280; }
+    .br-cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; align-items:start; }
+    .br-card{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:13px 14px; min-width:0; }
+    .br-card-title{ font-size:13px; font-weight:800; color:#0e7490; margin-bottom:8px; }
+    .br-row{ margin-bottom:8px; }
+    .br-row-top{ display:flex; justify-content:space-between; gap:8px; font-size:12px; color:#374151; }
+    .br-row-top strong{ white-space:nowrap; }
+    .br-row-top small{ font-weight:500; color:#6b7280; }
+    .br-bar{ height:7px; background:#eef2f6; border-radius:99px; overflow:hidden; margin-top:3px; }
+    .br-bar i{ display:block; height:100%; background:#0e7490; border-radius:99px; }
+    .br-bar i.good{ background:#16a34a; } .br-bar i.ok{ background:#d97706; } .br-bar i.bad{ background:#dc2626; }
+    .br-flags ul{ margin:0; padding-left:18px; font-size:13px; line-height:1.7; color:#374151; }
+    @media screen and (min-width:900px){
+      #brRoot{ width:min(1200px, calc(100vw - 28px)); margin-left:calc((100% - min(1200px, 100vw - 28px)) / 2); }
+    }
+    @media print{
+      body.br-printing *{ visibility:hidden !important; }
+      body.br-printing #brRoot, body.br-printing #brRoot *{ visibility:visible !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      body.br-printing #brRoot{ position:absolute !important; left:0; top:0; width:100% !important; margin:0 !important; }
+      body.br-printing .br-actions{ display:none !important; }
+      body.br-printing .br-card, body.br-printing .br-kpi{ break-inside:avoid; }
+    }
     .pb-lbl{ display:none; font-size:11px; font-weight:800; color:#0e7490; }
     @media (max-width:600px){
       .pb-row{ grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -2319,74 +2352,31 @@
     <!-- DASH TAB -->
     <div class="tab-panel" id="tab-dash">
 
-      <div class="section-label" style="margin-top:0;">HR</div>
-      <div class="census-grid" id="dashHrStatsGrid">
-        <div class="census-tile">
-          <div class="census-count" id="dashHrStatTotal">-</div>
-          <div class="desc" style="margin:0;">Total Applicants</div>
+      <div id="brRoot">
+        <div class="br-head">
+          <div>
+            <div class="br-title">Business Review Dashboard</div>
+            <div class="br-sub">Puerto Community Hospital &middot; <span id="brAsOf">loading...</span></div>
+          </div>
+          <div class="br-actions">
+            <button type="button" class="cn-remark-btn" onclick="brLoad_(true)">Refresh</button>
+            <button type="button" class="cn-remark-btn" onclick="brPrint_()">Print / Save PDF</button>
+          </div>
         </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashHrStatPending">-</div>
-          <div class="desc" style="margin:0;">Pending</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashHrStatHired">-</div>
-          <div class="desc" style="margin:0;">Hired</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashHrStatDeclined">-</div>
-          <div class="desc" style="margin:0;">Declined</div>
-        </div>
+        <div id="brOut"></div>
       </div>
 
-      <div class="section-label">Policy</div>
-      <div class="census-grid" id="dashPolicyStatsGrid">
-        <div class="census-tile">
-          <div class="census-count" id="dashPolicyStatTotal">-</div>
-          <div class="desc" style="margin:0;">Total Policies</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashPolicyStatCategories">-</div>
-          <div class="desc" style="margin:0;">Categories</div>
-        </div>
-      </div>
-      <div id="dashPolicyByCategory" class="desc" style="padding:0 4px 4px;"></div>
+      <div id="brAdminBar" class="desc" style="display:none; margin:10px 0; padding:0 4px;">Admin mode - DOH compliance and Playbook adherence are included. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
 
-      <div class="section-label">YAKAP</div>
-      <div id="dashYakapSummary">
-        <div class="desc" style="padding:0 4px;">Loading...</div>
-      </div>
-
-      <div class="section-label">Request</div>
-      <div class="census-grid" id="dashRequestStatsGrid">
-        <div class="census-tile">
-          <div class="census-count" id="dashRequestStatTotal">-</div>
-          <div class="desc" style="margin:0;">Total Requests</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashRequestStatResolved">-</div>
-          <div class="desc" style="margin:0;">Total Resolved</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashRequestStatRate">-</div>
-          <div class="desc" style="margin:0;">Completion Rate</div>
-        </div>
-      </div>
-
-      <div class="section-label">Philhealth</div>
-      <div class="census-grid" id="dashCalloutStatsGrid">
-        <div class="census-tile">
-          <div class="census-count" id="dashCalloutStatTotal">-</div>
-          <div class="desc" style="margin:0;">Total Call Outs</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashCalloutStatCompliant">-</div>
-          <div class="desc" style="margin:0;">Compliant</div>
-        </div>
-        <div class="census-tile">
-          <div class="census-count" id="dashCalloutStatRate">-</div>
-          <div class="desc" style="margin:0;">Compliance Rate</div>
-        </div>
+      <div id="brLoginCard" class="form-card" style="margin-top:12px;">
+        <div class="section-label" style="margin-top:0;">Admin Login</div>
+        <div class="desc" style="padding:0 4px 8px;">Log in to add DOH compliance and Playbook adherence to the review.</div>
+        <div class="field-label">Username</div>
+        <input type="text" id="brLoginUser" autocomplete="off">
+        <div class="field-label">Password</div>
+        <input type="password" id="brLoginPass" autocomplete="off">
+        <button class="submit-btn" id="brLoginBtn" type="button" onclick="brLogin_()">Login</button>
+        <div class="status-msg" id="brLoginMsg"></div>
       </div>
 
     </div>
@@ -3063,92 +3053,273 @@
       }
     }
 
-    var dashLoaded = false;
+    // ----- Business Review Dashboard -----
+    var brData = {};
+    var brErr = {};
+    var brBusy = {};
+    var BR_PUBLIC = ['rooms', 'tickets', 'hr', 'philhealth', 'yakap', 'attendance', 'policy', 'rating'];
+    var BR_ADMIN = ['doh', 'playbook'];
 
-    function loadDash(){
-      if(dashLoaded) return;
-      dashLoaded = true;
-
-      google.script.run
-        .withSuccessHandler(function(list){
-          list = list || [];
-          var pending = 0, hired = 0, declined = 0;
-          list.forEach(function(a){
-            var s = (a.status || 'Pending').trim().toUpperCase();
-            if(s === 'HIRED') hired++;
-            else if(s === 'DECLINED') declined++;
-            else if(s === 'PENDING') pending++;
-          });
-          document.getElementById('dashHrStatTotal').textContent = list.length;
-          document.getElementById('dashHrStatPending').textContent = pending;
-          document.getElementById('dashHrStatHired').textContent = hired;
-          document.getElementById('dashHrStatDeclined').textContent = declined;
-        })
-        .withFailureHandler(function(){})
-        .getApplicants();
-
-      google.script.run
-        .withSuccessHandler(function(list){
-          list = list || [];
-          var counts = {};
-          list.forEach(function(p){
-            var cat = (p.category || '').trim() || 'Uncategorized';
-            counts[cat] = (counts[cat] || 0) + 1;
-          });
-          var cats = Object.keys(counts);
-          document.getElementById('dashPolicyStatTotal').textContent = list.length;
-          document.getElementById('dashPolicyStatCategories').textContent = cats.length;
-          document.getElementById('dashPolicyByCategory').textContent = cats.sort().map(function(c){ return c + ': ' + counts[c]; }).join('  |  ');
-        })
-        .withFailureHandler(function(){})
-        .getPolicyList();
-
-      google.script.run
-        .withSuccessHandler(function(summary){
-          var box = document.getElementById('dashYakapSummary');
-          if(!summary || !summary.total){
-            box.innerHTML = '<div class="desc" style="padding:0 4px;">No YAKAP registrations yet.</div>';
-            return;
-          }
-          var html = '<div class="census-grid">';
-          html += '<div class="census-tile"><div class="census-count">' + summary.total + '</div><div class="desc" style="margin:0;">Total Registrations</div></div>';
-          html += '</div>';
-          if(summary.byCoverage && summary.byCoverage.length){
-            html += '<div class="desc" style="padding:6px 4px 0;">' + summary.byCoverage.map(function(c){ return escapeHtml_(c.coverage) + ': ' + c.count; }).join('  |  ') + '</div>';
-          }
-          box.innerHTML = html;
-        })
-        .withFailureHandler(function(){
-          document.getElementById('dashYakapSummary').innerHTML = '<div class="desc" style="padding:0 4px;">Could not load YAKAP summary.</div>';
-        })
-        .getYakapSummary();
-
-      google.script.run
-        .withSuccessHandler(function(list){
-          list = list || [];
-          var total = list.length;
-          var resolved = list.filter(function(r){ return (r.status || 'Pending') !== 'Pending'; }).length;
-          var rate = total > 0 ? Math.round((resolved / total) * 100) : 0;
-          document.getElementById('dashRequestStatTotal').textContent = total;
-          document.getElementById('dashRequestStatResolved').textContent = resolved;
-          document.getElementById('dashRequestStatRate').textContent = rate + '%';
-        })
-        .withFailureHandler(function(){})
-        .getSupplyRequests();
-
-      google.script.run
-        .withSuccessHandler(function(list){
-          list = list || [];
-          var total = list.length;
-          var compliant = list.filter(function(c){ return c.compliant; }).length;
-          var rate = total > 0 ? Math.round((compliant / total) * 100) : 0;
-          document.getElementById('dashCalloutStatTotal').textContent = total;
-          document.getElementById('dashCalloutStatCompliant').textContent = compliant;
-          document.getElementById('dashCalloutStatRate').textContent = rate + '%';
-        })
-        .withFailureHandler(function(){})
-        .getFeedbackCallOuts();
+    function brToday_(offset){
+      var d = new Date();
+      d.setDate(d.getDate() + (offset || 0));
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     }
+
+    function brRequest_(k){
+      if(k === 'rooms') return ['getRoomsBoard', null];
+      if(k === 'tickets') return ['getSupplyRequests', null];
+      if(k === 'hr') return ['getApplicants', null];
+      if(k === 'philhealth') return ['getFeedbackCallOuts', null];
+      if(k === 'yakap') return ['getYakapSummary', null];
+      if(k === 'attendance') return ['getAttendance', {}];
+      if(k === 'policy') return ['getPolicyList', null];
+      if(k === 'rating') return ['getChiefNurseReport', 30];
+      if(k === 'doh') return ['getDohItems', cnToken];
+      return ['getPlaybookAudit', { token: cnToken, from: brToday_(-6), to: brToday_(0) }];
+    }
+
+    function brFetch_(k){
+      if(brBusy[k]) return;
+      var req = brRequest_(k);
+      brBusy[k] = true;
+      delete brErr[k];
+      cnRun_(req[0], req[1], 90000).then(function(res){
+        delete brBusy[k];
+        if(res && res.error === 'LOGIN_REQUIRED'){ cnClearToken_(); cnApplyAuth_(); return; }
+        if(!res || res.ok === false) throw new Error('bad response');
+        if(BR_ADMIN.indexOf(k) !== -1 && !cnHasToken_()) return;
+        if(k === 'playbook'){ res.from = req[1].from; res.to = req[1].to; }
+        brData[k] = res;
+        brRender_();
+      }).catch(function(){
+        delete brBusy[k];
+        brErr[k] = true;
+        brRender_();
+      });
+    }
+
+    function brLoad_(force){
+      cnAuthReady.then(function(){
+        var keys = BR_PUBLIC.concat(cnHasToken_() ? BR_ADMIN : []);
+        keys.forEach(function(k){ if(force || brData[k] === undefined) brFetch_(k); });
+        brRender_();
+      });
+    }
+
+    function loadDash(){ brLoad_(false); }
+
+    function brApplyAuth_(){
+      var admin = cnHasToken_();
+      var card = document.getElementById('brLoginCard');
+      if(!card) return;
+      card.style.display = admin ? 'none' : 'block';
+      document.getElementById('brAdminBar').style.display = admin ? 'block' : 'none';
+      if(!admin) BR_ADMIN.forEach(function(k){ delete brData[k]; delete brErr[k]; });
+      if(document.getElementById('tab-dash').classList.contains('active')) brLoad_(false);
+    }
+
+    function brLogin_(){
+      adminLogin_({ user: 'brLoginUser', pass: 'brLoginPass', msg: 'brLoginMsg', btn: 'brLoginBtn' }, function(){});
+    }
+
+    function brPrint_(){
+      document.body.classList.add('br-printing');
+      var done = function(){ document.body.classList.remove('br-printing'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+    }
+
+    function brPct_(a, b){ return b ? Math.floor(a / b * 100) : null; }
+
+    function brCount_(list, keyOf){
+      var map = {};
+      list.forEach(function(x){ var k = keyOf(x); map[k] = (map[k] || 0) + 1; });
+      return Object.keys(map).map(function(k){ return { label: k, value: map[k] }; }).sort(function(a, b){ return b.value - a.value || a.label.localeCompare(b.label); });
+    }
+
+    // Turns each source into plain figures; a source that has not arrived is left out.
+    function brFigures_(){
+      var f = {};
+      var d = brData;
+      if(d.rooms){
+        var beds = d.rooms;
+        var by = function(st){ return beds.filter(function(r){ return (r.status || '').trim() === st; }); };
+        f.rooms = {
+          total: beds.length, occupied: by('Occupied').length, available: by('Available').length, out: by('Out of Order'),
+          types: brCount_(beds, function(r){ return r.type.trim(); }).map(function(t){
+            return { label: t.label, total: t.value, occupied: beds.filter(function(r){ return r.type.trim() === t.label && r.status === 'Occupied'; }).length };
+          }),
+          defects: []
+        };
+        beds.forEach(function(r){
+          ROOM_FLAG_DEFS_.forEach(function(x){ if(roomFlagDefect_(r, x.key)) f.rooms.defects.push(r.type.trim() + ' ' + r.bed + ' (' + x.label + ')'); });
+        });
+      }
+      if(d.tickets){
+        var open = d.tickets.filter(function(r){ return (r.status || 'Pending') === 'Pending'; });
+        var months = [];
+        var now = new Date();
+        for(var i = 5; i >= 0; i--){
+          var m = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          var key = m.getFullYear() + '-' + ('0' + (m.getMonth() + 1)).slice(-2);
+          months.push({ label: m.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), value: d.tickets.filter(function(r){ return String(r.dateRequest).indexOf(key) === 0; }).length });
+        }
+        var dates = open.map(function(r){ return String(r.dateRequest); }).filter(function(x){ return /^\d{4}-\d{2}-\d{2}/.test(x); }).sort();
+        f.tickets = { total: d.tickets.length, open: open.length, done: d.tickets.length - open.length, oldest: dates[0] || '', months: months,
+          departments: brCount_(open, function(r){ return (r.department || '').trim() || 'No department'; }).slice(0, 6) };
+      }
+      if(d.hr){
+        var status = function(a){ return (a.status || 'Pending').trim().toUpperCase() || 'PENDING'; };
+        f.hr = { total: d.hr.length, pending: d.hr.filter(function(a){ return status(a) === 'PENDING'; }).length,
+          month: d.hr.filter(function(a){ return String(a.timestamp).indexOf(brToday_(0).slice(0, 7)) === 0; }).length,
+          pipeline: brCount_(d.hr, status) };
+      }
+      if(d.philhealth){
+        var bad = d.philhealth.filter(function(c){ return !c.compliant; });
+        f.philhealth = { total: d.philhealth.length, ok: d.philhealth.length - bad.length, bad: bad.length,
+          roles: brCount_(bad, function(c){ return c.role || 'Unassigned'; }) };
+      }
+      if(d.yakap){
+        var entries = d.yakap.entries || [];
+        f.yakap = { total: d.yakap.total || 0, month: entries.filter(function(e){ return String(e.date).indexOf(brToday_(0).slice(0, 7)) === 0; }).length,
+          coverage: (d.yakap.byCoverage || []).map(function(c){ return { label: c.coverage, value: c.count }; }) };
+      }
+      if(d.attendance){
+        var staff = d.attendance.staff || [];
+        var sum = function(k){ return staff.reduce(function(t, p){ return t + (p[k] || 0); }, 0); };
+        f.attendance = { staff: staff.length, absent: sum('totalAbsent'), late: sum('totalLate'), missed: sum('totalMissed'), since: d.attendance.firstDate || '',
+          top: staff.filter(function(p){ return (p.totalAbsent || 0) + (p.totalLate || 0) > 0; }).sort(function(a, b){
+            return ((b.totalAbsent || 0) - (a.totalAbsent || 0)) || ((b.totalLate || 0) - (a.totalLate || 0)) || a.name.localeCompare(b.name);
+          }).slice(0, 5) };
+      }
+      if(d.policy){
+        f.policy = { total: d.policy.length, categories: brCount_(d.policy, function(p){ return (p.category || '').trim() || 'Uncategorized'; }) };
+      }
+      if(d.rating){
+        var depts = {};
+        var yes = 0, total = 0;
+        d.rating.forEach(function(r){
+          var x = depts[r.department] = depts[r.department] || { yes: 0, total: 0 };
+          x.yes += r.yes; x.total += r.total; yes += r.yes; total += r.total;
+        });
+        f.rating = { rounds: d.rating.length, yes: yes, total: total,
+          depts: Object.keys(depts).map(function(k){ return { label: cnFullLabel_(k), yes: depts[k].yes, total: depts[k].total }; }) };
+      }
+      if(d.doh){
+        var items = d.doh.items || [];
+        var cats = {};
+        items.forEach(function(it){
+          var c = cats[it.category || 'Other'] = cats[it.category || 'Other'] || { ok: 0, total: 0 };
+          c.total++; if(it.compliant) c.ok++;
+        });
+        f.doh = { total: items.length, ok: items.filter(function(i){ return i.compliant; }).length,
+          cats: Object.keys(cats).map(function(k){ return { label: k, ok: cats[k].ok, total: cats[k].total }; }) };
+      }
+      if(d.playbook){
+        var shifts = auditShifts_(d.playbook, new Date());
+        f.playbook = { all: auditSum_(shifts), depts: d.playbook.depts.map(function(dept){
+          var x = auditSum_(shifts.filter(function(r){ return r.dept === dept; }));
+          return { label: cnFullLabel_(dept), done: x.done, total: x.total };
+        }) };
+      }
+      return f;
+    }
+
+    function brKpi_(label, key, value, sub, cls){
+      var locked = BR_ADMIN.indexOf(key) !== -1 && !cnHasToken_();
+      if(locked){ value = '&#128274;'; sub = 'Admin login'; cls = ''; }
+      else if(brErr[key]){ value = '!'; sub = 'Could not load'; cls = 'bad'; }
+      else if(brData[key] === undefined){ value = '&hellip;'; sub = 'Loading'; cls = ''; }
+      return '<div class="br-kpi ' + (cls || '') + '"><div class="br-kpi-label">' + label + '</div><div class="br-kpi-value">' + value + '</div><div class="br-kpi-sub">' + sub + '</div></div>';
+    }
+
+    function brRate_(pct){ return pct === null ? { v: '&mdash;', c: '' } : { v: pct + '%', c: cnScoreClass_(pct) }; }
+
+    function brBars_(title, key, rows, empty){
+      if(BR_ADMIN.indexOf(key) !== -1 && !cnHasToken_()) return '';
+      var h = '<div class="br-card"><div class="br-card-title">' + title + '</div>';
+      if(brErr[key]) h += '<div class="desc">Could not load. Tap Refresh.</div>';
+      else if(brData[key] === undefined) h += '<div class="desc">Loading...</div>';
+      else if(!rows || !rows.length) h += '<div class="desc">' + empty + '</div>';
+      else rows.forEach(function(r){
+        var width = r.max ? Math.round(r.value / r.max * 100) : 0;
+        h += '<div class="br-row"><div class="br-row-top"><span>' + escapeHtml_(r.label) + '</span><strong>' + r.text + '</strong></div><div class="br-bar"><i class="' + (r.cls || '') + '" style="width:' + width + '%"></i></div></div>';
+      });
+      return h + '</div>';
+    }
+
+    function brCountRows_(list){
+      var max = list.reduce(function(m, x){ return Math.max(m, x.value); }, 0);
+      return list.map(function(x){ return { label: x.label, value: x.value, max: max, text: x.value }; });
+    }
+
+    function brRatioRows_(list, a, scored){
+      return list.filter(function(x){ return x.total; }).map(function(x){
+        var pct = brPct_(x[a], x.total);
+        return { label: x.label, value: x[a], max: x.total, text: pct + '% <small>' + x[a] + '/' + x.total + '</small>', cls: scored ? cnScoreClass_(pct) : '' };
+      });
+    }
+
+    function brRender_(){
+      var box = document.getElementById('brOut');
+      if(!box) return;
+      var f = brFigures_();
+      var r = f.rooms, t = f.tickets, ph = f.philhealth, doh = f.doh, pb = f.playbook, cn = f.rating, att = f.attendance, y = f.yakap, hr = f.hr;
+      var tr = brRate_(t ? brPct_(t.done, t.total) : null), phr = brRate_(ph ? brPct_(ph.ok, ph.total) : null);
+      var dr = brRate_(doh ? brPct_(doh.ok, doh.total) : null), pr = brRate_(pb ? brPct_(pb.all.done, pb.all.total) : null);
+      var cr = brRate_(cn ? brPct_(cn.yes, cn.total) : null);
+
+      var h = '<div class="section-label">Scorecard</div><div class="br-kpis">';
+      h += brKpi_('Bed occupancy', 'rooms', r && r.total ? brPct_(r.occupied, r.total) + '%' : '&mdash;', r ? r.occupied + ' of ' + r.total + ' beds' : '');
+      h += brKpi_('Ticket completion', 'tickets', tr.v, t ? t.open + ' still open' : '', tr.c);
+      h += brKpi_('Philhealth compliance', 'philhealth', phr.v, ph ? ph.ok + ' of ' + ph.total + ' call outs' : '', phr.c);
+      h += brKpi_('DOH compliance', 'doh', dr.v, doh ? doh.ok + ' of ' + doh.total + ' items' : '', dr.c);
+      h += brKpi_('Playbook adherence', 'playbook', pr.v, pb ? 'Last 7 days, ' + pb.all.complete + ' of ' + pb.all.shifts + ' shifts complete' : '', pr.c);
+      h += brKpi_('Chief Nurse rating', 'rating', cr.v, cn ? cn.rounds + ' round' + (cn.rounds === 1 ? '' : 's') + ', last 30 days' : '', cr.c);
+      h += brKpi_('Absences', 'attendance', att ? att.absent : '', att ? att.late + ' late, since ' + escapeHtml_(att.since) : '');
+      h += brKpi_('YAKAP registrations', 'yakap', y ? y.total : '', y ? y.month + ' this month' : '');
+      h += brKpi_('Applicants pending', 'hr', hr ? hr.pending : '', hr ? hr.total + ' total, ' + hr.month + ' this month' : '');
+      h += '</div>';
+
+      var flags = [];
+      var names = function(list){ return list.slice(0, 4).map(escapeHtml_).join(', ') + (list.length > 4 ? ' and ' + (list.length - 4) + ' more' : ''); };
+      if(r && r.out.length) flags.push('<strong>' + r.out.length + ' bed(s) out of order:</strong> ' + names(r.out.map(function(x){ return x.type.trim() + ' ' + x.bed; })));
+      if(r && r.defects.length) flags.push('<strong>' + r.defects.length + ' room defect(s) open:</strong> ' + names(r.defects));
+      if(t && t.open) flags.push('<strong>' + t.open + ' ticket(s) pending</strong>' + (t.oldest ? ', oldest dated ' + escapeHtml_(t.oldest.slice(0, 10)) : ''));
+      if(ph && ph.bad) flags.push('<strong>' + ph.bad + ' Philhealth call out(s) not yet compliant</strong>');
+      if(doh && doh.total - doh.ok) flags.push('<strong>' + (doh.total - doh.ok) + ' DOH item(s) not yet compliant</strong>');
+      if(pb && (pb.all.incomplete || pb.all.none)) flags.push('<strong>Playbook, last 7 days:</strong> ' + pb.all.incomplete + ' incomplete and ' + pb.all.none + ' not-done shift checklist(s)');
+      if(att && att.missed) flags.push('<strong>' + att.missed + ' missed time-out(s)</strong> in attendance');
+      if(hr && hr.pending) flags.push('<strong>' + hr.pending + ' applicant(s) waiting for a decision</strong>');
+      var waiting = BR_PUBLIC.concat(cnHasToken_() ? BR_ADMIN : []).some(function(k){ return brData[k] === undefined; });
+      h += '<div class="section-label">Needs attention</div><div class="br-card br-flags">' + (flags.length ? '<ul><li>' + flags.join('</li><li>') + '</li></ul>' : '<div class="desc">' + (waiting ? 'Checking...' : 'Nothing flagged.') + '</div>') + '</div>';
+
+      h += '<div class="section-label">Operations</div><div class="br-cards">';
+      h += brBars_('Occupancy by room category', 'rooms', r ? brRatioRows_(r.types, 'occupied') : null, 'No rooms listed.');
+      h += brBars_('Tickets filed per month', 'tickets', t ? brCountRows_(t.months) : null, 'No tickets.');
+      h += brBars_('Pending tickets by department', 'tickets', t ? brCountRows_(t.departments) : null, 'No pending tickets.');
+      h += brBars_('YAKAP by coverage', 'yakap', y ? brCountRows_(y.coverage) : null, 'No registrations yet.');
+      h += '</div><div class="section-label">Quality and compliance</div><div class="br-cards">';
+      h += brBars_('Philhealth items not compliant, by role', 'philhealth', ph ? brCountRows_(ph.roles) : null, 'All call outs are compliant.');
+      h += brBars_('DOH compliance by category', 'doh', doh ? brRatioRows_(doh.cats, 'ok', true) : null, 'No DOH items.');
+      h += brBars_('Playbook adherence by section (7 days)', 'playbook', pb ? brRatioRows_(pb.depts, 'done', true) : null, 'No finished shifts to score yet.');
+      h += brBars_('Chief Nurse rating by area (30 days)', 'rating', cn ? brRatioRows_(cn.depts, 'yes', true) : null, 'No rating rounds in the last 30 days.');
+      h += '</div><div class="section-label">People and policy</div><div class="br-cards">';
+      h += brBars_('Most absences and lates', 'attendance', att ? att.top.map(function(p){
+        return { label: p.name, value: (p.totalAbsent || 0) + (p.totalLate || 0), max: (att.top[0].totalAbsent || 0) + (att.top[0].totalLate || 0) || 1, text: (p.totalAbsent || 0) + ' absent, ' + (p.totalLate || 0) + ' late' };
+      }) : null, 'No absences or lates recorded.');
+      h += brBars_('Applicant pipeline', 'hr', hr ? brCountRows_(hr.pipeline) : null, 'No applicants.');
+      h += brBars_('Policies by category', 'policy', f.policy ? brCountRows_(f.policy.categories) : null, 'No policies.');
+      h += '</div>';
+      box.innerHTML = h;
+      document.getElementById('brAsOf').textContent = 'as of ' + new Date().toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
+    document.addEventListener('DOMContentLoaded', function(){
+      var card = document.getElementById('brLoginCard');
+      if(card) card.addEventListener('keydown', function(e){ if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); brLogin_(); } });
+    });
 
     var activitiesLoaded = { weekly: false, monthly: false };
 
@@ -6673,6 +6844,7 @@ function roomsSaveAllFacilityFlags_(){
       attApplyAuth_();
       adminApplyAuth_();
       pbApplyAuth_();
+      brApplyAuth_();
       if(authed && !cnEditDirty) cnEditLoad_();
       if(authed !== cnLastAuthed){
         cnLastAuthed = authed;
