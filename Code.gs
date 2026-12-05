@@ -2624,6 +2624,106 @@ function cnWriteQuestions_(sheet, q, c) {
   sheet.setFrozenRows(1);
 }
 
+// ----- Playbook daily checklist: one column for staff (name), one for admin -----
+const PB_SHEET_ = 'Playbook Checks';
+const PB_HEADERS_ = ['DATE', 'DEPARTMENT', 'QUESTION', 'STAFF NAME', 'STAFF TIME', 'ADMIN NAME', 'ADMIN TIME'];
+const PB_TZ_ = 'Asia/Singapore';
+
+function pbSheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(PB_SHEET_);
+  if (sheet) return sheet;
+  sheet = ss.insertSheet(PB_SHEET_);
+  sheet.getRange('A:G').setNumberFormat('@');
+  sheet.getRange(1, 1, 1, PB_HEADERS_.length).setValues([PB_HEADERS_]);
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function pbDay_(offsetDays) {
+  return Utilities.formatDate(new Date(Date.now() + offsetDays * 86400000), PB_TZ_, 'yyyy-MM-dd');
+}
+
+function pbText_(v, format) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, PB_TZ_, format);
+  return (v === null || v === undefined ? '' : v).toString();
+}
+
+function pbItem_(row) {
+  return {
+    q: pbText_(row[2]),
+    staff: pbText_(row[3]),
+    staffAt: pbText_(row[4], 'yyyy-MM-dd HH:mm'),
+    admin: pbText_(row[5]),
+    adminAt: pbText_(row[6], 'yyyy-MM-dd HH:mm')
+  };
+}
+
+function pbCheckKey_(data) {
+  var date = (data.date || '').toString();
+  var dept = (data.department || '').toString();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Invalid date' };
+  if (CN_DEPARTMENTS_.indexOf(dept) === -1) return { error: 'Invalid department' };
+  return { date: date, dept: dept };
+}
+
+function getPlaybookChecks(data) {
+  var key = pbCheckKey_(data || {});
+  if (key.error) return { ok: false, error: key.error };
+  var rows = pbSheet_().getDataRange().getValues();
+  var items = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (pbText_(rows[i][0], 'yyyy-MM-dd') === key.date && pbText_(rows[i][1]) === key.dept) items.push(pbItem_(rows[i]));
+  }
+  return { ok: true, items: items };
+}
+
+function setPlaybookTick(data) {
+  data = data || {};
+  var key = pbCheckKey_(data);
+  if (key.error) return { ok: false, error: key.error };
+  var column = data.column;
+  if (column !== 'staff' && column !== 'admin') return { ok: false, error: 'Invalid column' };
+  var isAdmin = !!data.token && cnTokenValid_(data.token);
+  if (column === 'admin' && !isAdmin) return { ok: false, error: 'LOGIN_REQUIRED' };
+  if (key.date > pbDay_(0)) return { ok: false, error: 'That date is in the future' };
+  if (!isAdmin && key.date < pbDay_(-1)) return { ok: false, error: 'Staff can only tick today or yesterday' };
+  var checked = data.checked === true;
+  var name = '';
+  if (checked) {
+    name = column === 'admin' ? cnTokenUser_(data.token) : (data.name || '').toString();
+    name = name.replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, 60);
+    if (!name) return { ok: false, error: 'Please type your name first' };
+  }
+  var question = (data.question || '').toString();
+  var all = cnQuestionsFromSheet_(cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID)));
+  if ((all.questions[key.dept] || []).indexOf(question) === -1) return { ok: false, error: 'That item changed. Please refresh.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = pbSheet_();
+    var rows = sheet.getDataRange().getValues();
+    var at = -1;
+    for (var i = 1; i < rows.length; i++) {
+      if (pbText_(rows[i][0], 'yyyy-MM-dd') === key.date && pbText_(rows[i][1]) === key.dept && pbText_(rows[i][2]) === question) { at = i; break; }
+    }
+    var item = at === -1 ? { q: question, staff: '', staffAt: '', admin: '', adminAt: '' } : pbItem_(rows[at]);
+    if (column === 'staff' && !isAdmin && item.admin) return { ok: false, error: 'Admin already checked this item', item: item };
+    // two people ticking the same box: the first name stays
+    if (checked && item[column]) return { ok: true, item: item };
+    item[column] = name;
+    item[column + 'At'] = checked ? Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') : '';
+    var rowNo = at === -1 ? sheet.getLastRow() + 1 : at + 1;
+    var range = sheet.getRange(rowNo, 1, 1, PB_HEADERS_.length);
+    range.setNumberFormat('@');
+    range.setValues([[key.date, key.dept, question, item.staff, item.staffAt, item.admin, item.adminAt]]);
+    SpreadsheetApp.flush();
+    return { ok: true, item: item };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getChiefNurseQuestions() {
   var sheet = cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
   var data = cnQuestionsFromSheet_(sheet);

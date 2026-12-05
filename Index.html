@@ -258,6 +258,14 @@
     .cn-banner.ok{ background:#f0fdf4; border-color:#86efac; color:#166534; }
     .cn-banner button{ margin-left:8px; padding:4px 12px; border-radius:8px; border:1px solid #0e7490; background:#fff; color:#0e7490; font-weight:700; cursor:pointer; font-size:12px; font-family:inherit; }
     .cn-grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .pb-row{ display:grid; grid-template-columns:minmax(0,1fr) 68px 68px; gap:6px; align-items:start; padding:10px 0; border-top:1px solid #eef2f6; }
+    .pb-row .cn-q{ margin:0; }
+    .pb-head{ border-top:none; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#0e7490; }
+    .pb-col{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:3px; cursor:pointer; }
+    .pb-col input[type="checkbox"]{ width:26px; height:26px; margin:0; accent-color:#0e7490; cursor:pointer; }
+    .pb-col input[type="checkbox"]:disabled{ cursor:default; }
+    .pb-who{ font-size:10.5px; line-height:1.25; color:#6b7280; word-break:break-word; }
+    .pb-done .cn-q{ color:#15803d; }
     .cn-item{ padding:12px 0; border-top:1px solid #eef2f6; }
     .cn-q{ font-size:13.5px; font-weight:600; color:#1f2937; margin-bottom:8px; line-height:1.35; }
     .cn-num{ display:inline-block; min-width:22px; color:#0e7490; font-weight:800; }
@@ -2054,18 +2062,7 @@
 
       <div class="cn-banner"></div>
 
-      <div id="cnLoginCard" class="form-card" style="margin-bottom:12px;">
-        <div class="section-label" style="margin-top:0;">View Only</div>
-        <div class="desc" style="padding:0 4px 8px;">You can view the checklists below. Admin login is required to rate rounds and to edit the questions and choices.</div>
-        <div class="field-label">Username</div>
-        <input type="text" id="cnLoginUser" autocomplete="off">
-        <div class="field-label">Password</div>
-        <input type="password" id="cnLoginPass" autocomplete="off">
-        <button class="submit-btn" id="cnLoginBtn" type="button" onclick="cnLogin_()">Login</button>
-        <div class="status-msg" id="cnLoginMsg"></div>
-      </div>
-
-      <div id="cnAdminBar" class="desc" style="display:none; margin:0 0 10px; padding:0 4px;">Admin mode - you can rate rounds and edit questions. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+      <div id="cnAdminBar" class="desc" style="display:none; margin:0 0 10px; padding:0 4px;">Admin mode - you can tick the Admin column, rate rounds and edit questions. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
 
       <div id="cnWork">
 
@@ -2076,8 +2073,33 @@
           <button class="tab-btn" data-subtab="Bedside" onclick="switchCnSubTab('Bedside')">Bedside</button>
         </div>
 
-        <div class="form-card" id="cnForm">
+        <div class="form-card" id="pbCard" style="margin-bottom:16px;">
+          <div class="section-label" id="pbTitle" style="margin-top:0;">Checklist</div>
+          <div class="cn-grid2">
+            <div><div class="field-label">Date</div><input type="date" id="pbDate"></div>
+            <div><div class="field-label">Your name (staff)</div><input type="text" id="pbName" maxlength="60" autocomplete="off" placeholder="Type your name"></div>
+          </div>
+          <div class="desc" id="pbProgress" style="margin:10px 0 4px;"></div>
+          <div id="pbList"></div>
+          <div class="status-msg" id="pbMsg"></div>
+          <button type="button" class="admin-reset-btn" onclick="pbLoad_()">Refresh</button>
+        </div>
+
+        <button type="button" class="cn-remark-btn" id="pbRatingBtn" style="display:none; margin-bottom:10px;" onclick="pbToggleRating_()"></button>
+
+        <div class="form-card" id="cnForm" style="display:none;">
           <div class="desc" style="padding:0 4px;">Loading checklist...</div>
+        </div>
+
+        <div id="cnLoginCard" class="form-card" style="margin-top:16px;">
+          <div class="section-label" style="margin-top:0;">Admin Login</div>
+          <div class="desc" style="padding:0 4px 8px;">Staff tick their column without logging in. Admin login is needed for the Admin column, rating rounds and editing the questions.</div>
+          <div class="field-label">Username</div>
+          <input type="text" id="cnLoginUser" autocomplete="off">
+          <div class="field-label">Password</div>
+          <input type="password" id="cnLoginPass" autocomplete="off">
+          <button class="submit-btn" id="cnLoginBtn" type="button" onclick="cnLogin_()">Login</button>
+          <div class="status-msg" id="cnLoginMsg"></div>
         </div>
 
         <div class="form-card" style="margin-top:16px; display:none;" id="cnEditCard">
@@ -6184,6 +6206,7 @@ function roomsSaveAllFacilityFlags_(){
       document.querySelectorAll('#cnSubTabs .tab-btn').forEach(function(btn){
         btn.classList.toggle('active', btn.getAttribute('data-subtab') === sub);
       });
+      pbLoad_();
       cnLoadState_(sub).then(function(){
         if(cnActive === sub) cnRender_();
       });
@@ -6200,6 +6223,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function cnRender_(){
+      pbRender_();
       var dept = cnActive, st = cnState[dept], qs = CN_QUESTIONS[dept], ch = CN_CHOICES[dept];
       var h = '';
       if(!cnHasToken_()){
@@ -6383,7 +6407,7 @@ function roomsSaveAllFacilityFlags_(){
           html = '&#9203; Uploading ' + n + ' round(s)...';
         } else if(n && cnSyncState.needLogin && !cnHasToken_()){
           cls += ' warn';
-          html = n + ' round(s) saved on this device. Admin login is needed to upload them - log in at the top of the Chief Nurse tab.';
+          html = n + ' round(s) saved on this device. Admin login is needed to upload them - log in on that tab.';
           html += ' <button type="button" onclick="switchTab(\'chiefnurse\')">Log in</button>';
         } else if(n){
           cls += ' warn';
@@ -6509,6 +6533,7 @@ function roomsSaveAllFacilityFlags_(){
       pptApplyAuth_();
       attApplyAuth_();
       adminApplyAuth_();
+      pbApplyAuth_();
       if(authed && !cnEditDirty) cnEditLoad_();
       if(authed !== cnLastAuthed){
         cnLastAuthed = authed;
@@ -8119,6 +8144,143 @@ function roomsSaveAllFacilityFlags_(){
         if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); adminTabLogin_(); }
       });
       cnAuthReady.then(function(){ adminApplyAuth_(); });
+    })();
+
+    // ----- Playbook daily checklist: Staff column (name) + Admin column -----
+    var pbCache = {};
+    var pbBusy = {};
+    var pbDatePicked = false;
+    var pbShowRating = false;
+
+    function pbDate_(){
+      var el = document.getElementById('pbDate');
+      if(!pbDatePicked || !el.value) el.value = cnToday_();
+      return el.value;
+    }
+
+    function pbKey_(){ return pbDate_() + '|' + cnActive; }
+
+    function pbMsg_(text, cls){
+      var el = document.getElementById('pbMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function pbStaffDateOk_(date){
+      var d = new Date(Date.now() - 86400000);
+      var yesterday = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      return date >= yesterday && date <= cnToday_();
+    }
+
+    function pbRender_(){
+      var box = document.getElementById('pbList');
+      if(!box) return;
+      var dept = cnActive, date = pbDate_(), key = pbKey_(), data = pbCache[key];
+      var admin = cnHasToken_();
+      document.getElementById('pbTitle').textContent = dept + ' checklist';
+      var qs = CN_QUESTIONS[dept];
+      var h = '<div class="pb-row pb-head"><div>Item</div><div class="pb-col">Staff</div><div class="pb-col">Admin</div></div>';
+      var nStaff = 0, nAdmin = 0;
+      qs.forEach(function(q, i){
+        var it = (data && data[q]) || {};
+        if(it.staff) nStaff++;
+        if(it.admin) nAdmin++;
+        var staffOff = !data || pbBusy[key + '|' + i + '|staff'] || (!admin && (!!it.admin || !pbStaffDateOk_(date)));
+        var adminOff = !data || pbBusy[key + '|' + i + '|admin'] || !admin;
+        h += '<div class="pb-row' + (it.admin ? ' pb-done' : '') + '"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
+        [['staff', staffOff], ['admin', adminOff]].forEach(function(c){
+          var who = it[c[0]] || '', when = it[c[0] + 'At'] || '';
+          h += '<label class="pb-col"><input type="checkbox" data-i="' + i + '" data-col="' + c[0] + '"' + (who ? ' checked' : '') + (c[1] ? ' disabled' : '') + ' aria-label="' + (c[0] === 'staff' ? 'Staff' : 'Admin') + ' check for item ' + (i + 1) + '">';
+          h += '<span class="pb-who">' + escapeHtml_(who) + (when ? '<br>' + escapeHtml_(when.slice(11)) : '') + '</span></label>';
+        });
+        h += '</div>';
+      });
+      box.innerHTML = h;
+      document.getElementById('pbProgress').textContent = data ? 'Staff ' + nStaff + ' of ' + qs.length + ' - Admin ' + nAdmin + ' of ' + qs.length : 'Loading ticks...';
+    }
+
+    function pbLoad_(){
+      var dept = cnActive, date = pbDate_(), key = pbKey_();
+      pbMsg_('');
+      pbRender_();
+      cnRun_('getPlaybookChecks', { date: date, department: dept }, 30000).then(function(res){
+        if(!res || !res.ok) throw new Error((res && res.error) || 'Could not load');
+        var map = {};
+        res.items.forEach(function(it){ map[it.q] = it; });
+        pbCache[key] = map;
+        if(key === pbKey_()) pbRender_();
+      }).catch(function(){
+        if(key !== pbKey_()) return;
+        pbMsg_('Could not load the ticks. Check your connection, then tap Refresh.', 'error');
+        if(!pbCache[key]) document.getElementById('pbProgress').textContent = '';
+      });
+    }
+
+    function pbTick_(box){
+      var dept = cnActive, date = pbDate_(), key = pbKey_();
+      var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
+      var question = CN_QUESTIONS[dept][i];
+      var checked = box.checked;
+      var nameEl = document.getElementById('pbName');
+      var name = nameEl.value.trim();
+      if(col === 'staff' && checked && !name){
+        box.checked = false;
+        pbMsg_('Type your name first, then tick.', 'error');
+        nameEl.focus();
+        return;
+      }
+      var busy = key + '|' + i + '|' + col;
+      pbBusy[busy] = true;
+      box.disabled = true;
+      pbMsg_('Saving...');
+      cnRun_('setPlaybookTick', { date: date, department: dept, question: question, column: col, checked: checked, name: name, token: cnHasToken_() ? cnToken : '' }, 30000).then(function(res){
+        delete pbBusy[busy];
+        if(res && res.item && pbCache[key]) pbCache[key][question] = res.item;
+        pbRender_();
+        if(res && res.ok){
+          pbMsg_('Saved.', 'success');
+        } else if(res && res.error === 'LOGIN_REQUIRED'){
+          cnClearToken_();
+          cnApplyAuth_();
+          pbMsg_('Your admin session expired. Please log in again.', 'error');
+        } else {
+          pbMsg_((res && res.error) || 'Could not save.', 'error');
+        }
+      }).catch(function(){
+        delete pbBusy[busy];
+        pbRender_();
+        pbMsg_('Not saved. Check your connection and tick again.', 'error');
+      });
+    }
+
+    function pbApplyAuth_(){
+      var admin = cnHasToken_();
+      var btn = document.getElementById('pbRatingBtn');
+      if(!btn) return;
+      btn.style.display = admin ? 'inline-block' : 'none';
+      btn.innerHTML = (pbShowRating ? '&#9662; Hide' : '&#9656; Open') + ' rating round (photos &amp; score)';
+      document.getElementById('cnForm').style.display = admin && pbShowRating ? 'block' : 'none';
+      pbRender_();
+    }
+
+    function pbToggleRating_(){
+      pbShowRating = !pbShowRating;
+      pbApplyAuth_();
+    }
+
+    (function pbBoot_(){
+      var nameEl = document.getElementById('pbName');
+      try { nameEl.value = localStorage.getItem('pbName') || ''; } catch(e){}
+      nameEl.addEventListener('input', function(){
+        try { localStorage.setItem('pbName', nameEl.value); } catch(e){}
+      });
+      document.getElementById('pbDate').addEventListener('change', function(){
+        pbDatePicked = !!this.value && this.value !== cnToday_();
+        pbLoad_();
+      });
+      document.getElementById('pbList').addEventListener('change', function(e){
+        if(e.target.type === 'checkbox') pbTick_(e.target);
+      });
     })();
 
     function updateHeaderClock(){
