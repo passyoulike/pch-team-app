@@ -1791,6 +1791,8 @@
   .room-columns .room-type-heading{margin:0 0 8px;padding:8px 6px;background:#0e7490;color:#fff;border-radius:9px;text-align:center;line-height:1.35;}
   .room-columns .room-grid{grid-template-columns:minmax(0,1fr);margin-bottom:0;}
   .room-columns .room-heading-btn{display:block;margin:6px auto 0;}
+  .room-columns .room-type-group.room-wide{grid-column:span 2;}
+  .room-columns .room-wide .room-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
   .room-columns .room-heading-edit{display:flex;flex-wrap:wrap;gap:6px;background:#f1f5f9;}
   .room-columns .room-heading-edit input{width:100%;min-width:0;}
   @media screen and (min-width:900px){
@@ -1799,6 +1801,7 @@
   @media screen and (max-width:600px){
     .room-columns{display:block;column-count:2;column-gap:8px;}
     .room-columns .room-type-group{break-inside:avoid;margin-bottom:8px;}
+    .room-columns .room-type-group.room-wide{column-span:all;}
   }
 </style>
 
@@ -5315,12 +5318,14 @@ function roomsSaveAllFacilityFlags_(){
       if(dl) dl.innerHTML = types.map(function(t){ return '<option value="' + escapeHtml_(t) + '"></option>'; }).join('');
       var html = '';
       types.forEach(function(t){
+        // Private Rooms shows its beds two side by side.
+        var groupClass = 'room-type-group' + (/^s*private/i.test(t) ? ' room-wide' : '');
         if(admin && roomsGroupEdit === t){
-          html += '<div class="room-type-group"><div class="room-type-heading room-heading-edit" data-type="' + escapeHtml_(t) + '">';
+          html += '<div class="' + groupClass + '"><div class="room-type-heading room-heading-edit" data-type="' + escapeHtml_(t) + '">';
           html += '<input type="text" class="room-group-input" maxlength="50" autocomplete="off" value="' + escapeHtml_(t) + '" placeholder="Room name">';
           html += '<button type="button" class="primary" data-gact="gsave">Save</button><button type="button" data-gact="gcancel">Cancel</button></div>';
         } else {
-          html += '<div class="room-type-group"><div class="room-type-heading">' + escapeHtml_(t);
+          html += '<div class="' + groupClass + '"><div class="room-type-heading">' + escapeHtml_(t);
           if(admin) html += ' <button type="button" class="room-heading-btn" data-gact="gedit" data-type="' + escapeHtml_(t) + '" title="Rename this room (all its beds)">&#9998; Rename room</button>';
           html += '</div>';
         }
