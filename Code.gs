@@ -30,6 +30,7 @@ function doGet(e) {
   template.departmentOptions = getDepartmentOptions();
   template.payrollUrl = getPayrollUrl();
   template.tabSettingsJson = JSON.stringify(readTabSettings_());
+  template.deptLabelsJson = JSON.stringify(readDeptLabels_());
   return template.evaluate()
   .setTitle('app.pch.hospital')
   .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -2318,6 +2319,45 @@ function saveTabSettings(data) {
   var tabs = cleanTabSettings_(data.tabs);
   PropertiesService.getScriptProperties().setProperty(TAB_SETTINGS_PROP_, JSON.stringify(tabs));
   return { ok: true, tabs: tabs };
+}
+
+// Admin can rename a checklist category (ER, Nurse Station, Wardmen ...). Only the name shown changes; the saved data keeps its key.
+const DEPT_LABELS_PROP_ = 'DEPT_LABELS';
+
+function cleanDeptLabels_(labels) {
+  var out = {};
+  if (!labels || typeof labels !== 'object') return out;
+  CN_DEPARTMENTS_.forEach(function (d) {
+    var label = String(labels[d] || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (label && label !== d) out[d] = label;
+  });
+  return out;
+}
+
+function readDeptLabels_() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(DEPT_LABELS_PROP_);
+    return raw ? cleanDeptLabels_(JSON.parse(raw)) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveDeptLabel(data) {
+  if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var dept = (data.department || '').toString();
+  if (CN_DEPARTMENTS_.indexOf(dept) === -1) return { ok: false, error: 'Invalid department' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var labels = readDeptLabels_();
+    labels[dept] = data.label;
+    labels = cleanDeptLabels_(labels);
+    PropertiesService.getScriptProperties().setProperty(DEPT_LABELS_PROP_, JSON.stringify(labels));
+    return { ok: true, labels: labels };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function cnTokenUser_(token) {

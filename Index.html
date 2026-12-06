@@ -361,6 +361,8 @@
     .cn-edit-row button{ flex:0 0 auto; width:34px; height:34px; border-radius:8px; border:1px solid #d1d5db; background:#fff; color:#374151; font-size:15px; font-weight:700; cursor:pointer; padding:0; font-family:inherit; }
     .cn-edit-row button:disabled{ opacity:0.3; cursor:default; }
     .cn-edit-row button.cn-edit-del{ color:#dc2626; border-color:#fca5a5; }
+    .cn-cat-row{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .cn-cat-row input{ flex:1 1 200px; min-width:0; }
     .cn-edit-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
     .cn-remark-wrap{ margin-top:8px; }
     .cn-photo-btn, .cn-remark-btn{ padding:9px 12px; border-radius:8px; border:1px dashed #9ca3af; background:#fff; color:#374151; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
@@ -1865,6 +1867,7 @@
       <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
     </div>
     <div id="tabSettingsData" hidden data-json="<?= tabSettingsJson ?>"></div>
+    <div id="deptLabelsData" hidden data-json="<?= deptLabelsJson ?>"></div>
 
     <!-- HOME TAB -->
     <div class="tab-panel" id="tab-home">
@@ -2285,6 +2288,13 @@
             <option value="ER Wardmen">ER - Wardmen</option>
             <option value="Station Wardmen">Nurse Station - Wardmen</option>
           </select>
+          <div class="field-label" style="margin-top:12px;">Category name</div>
+          <div class="cn-cat-row">
+            <input type="text" id="cnDeptName" maxlength="30" autocomplete="off" placeholder="Category name">
+            <button type="button" class="cn-remark-btn" id="cnDeptSaveBtn" onclick="cnDeptRename_(false)">Rename</button>
+            <button type="button" class="cn-remark-btn" onclick="cnDeptRename_(true)">Reset</button>
+          </div>
+          <div class="status-msg" id="cnDeptMsg"></div>
           <div id="cnEditList"></div>
           <div class="cn-edit-actions">
             <button type="button" class="cn-photo-btn" onclick="cnEditAdd_()">+ Add question</button>
@@ -6966,6 +6976,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function cnEditLoad_(){
+      cnDeptNameFill_();
       if(!cnHasToken_() || cnEditDirty) return;
       var d = cnEditDept_();
       cnEditDraft = CN_QUESTIONS[d].map(function(q, i){ return { q: q, c: CN_CHOICES[d][i].slice() }; });
@@ -6975,6 +6986,7 @@ function roomsSaveAllFacilityFlags_(){
     function cnEditSwitch_(){
       if(cnEditDirty && !confirm('You have unsaved changes for this department. Discard them?')){
         document.getElementById('cnEditDept').value = cnEditPrevDept;
+        cnDeptNameFill_();
         return;
       }
       cnEditDirty = false;
@@ -8828,17 +8840,78 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     // Some lists are shown as sections inside another sub-tab.
+    var cnDeptLabels = {};
+
     function cnLabel_(dept){
+      if(cnDeptLabels && cnDeptLabels[dept]) return cnDeptLabels[dept];
       if(dept === 'Bedside') return 'Nurse Assistant';
       return dept === 'ER Wardmen' || dept === 'Station Wardmen' ? 'Wardmen' : dept;
     }
 
     // Name that also says where the section sits, for the report and the question editor.
     function cnFullLabel_(dept){
+      if(cnDeptLabels && cnDeptLabels[dept]) return cnDeptLabels[dept];
       if(dept === 'ER Wardmen') return 'ER - Wardmen';
       if(dept === 'Station Wardmen') return 'Nurse Station - Wardmen';
       return cnLabel_(dept);
     }
+
+    // Shows the category names the admin chose in the places that have fixed text.
+    function cnLabelsApply_(){
+      Array.prototype.forEach.call(document.querySelectorAll('#cnEditDept option'), function(o){ o.textContent = cnFullLabel_(o.value); });
+      ['ER', 'Nurse Station'].forEach(function(d){
+        var b = document.querySelector('[data-subtab="' + d + '"]');
+        if(b) b.textContent = cnLabel_(d);
+      });
+    }
+
+    function cnDeptNameFill_(){
+      var el = document.getElementById('cnDeptName');
+      if(el) el.value = cnFullLabel_(cnEditDept_());
+    }
+
+    function cnDeptMsg_(text, cls){
+      var el = document.getElementById('cnDeptMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function cnDeptRename_(reset){
+      var dept = cnEditDept_();
+      var label = reset ? '' : document.getElementById('cnDeptName').value.replace(/\s+/g, ' ').trim();
+      if(!reset && !label){ cnDeptMsg_('Type the new category name first.', 'error'); return; }
+      var btn = document.getElementById('cnDeptSaveBtn');
+      btn.disabled = true;
+      cnDeptMsg_('Saving...', '');
+      cnRun_('saveDeptLabel', { token: cnToken, department: dept, label: label }, 30000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        cnDeptLabels = res.labels || {};
+        cnLabelsApply_();
+        cnDeptNameFill_();
+        if(pbCard_()) pbRender_();
+        cnDeptMsg_(reset ? 'Back to the original name.' : 'Saved. The category is now called "' + cnFullLabel_(dept) + '".', 'success');
+      }).catch(function(err){
+        btn.disabled = false;
+        if(err && err.code === 'LOGIN_REQUIRED'){
+          cnClearToken_();
+          cnApplyAuth_();
+          var m = document.getElementById('cnLoginMsg');
+          m.textContent = 'Your session expired. Log in again, then rename the category again.';
+          m.className = 'status-msg error';
+          return;
+        }
+        cnDeptMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save. Check your connection and try again.', 'error');
+      });
+    }
+
+    function pbCard_(){ return !!document.getElementById('pbList'); }
+
+    (function cnLabelsBoot_(){
+      try { cnDeptLabels = JSON.parse(document.getElementById('deptLabelsData').getAttribute('data-json') || '{}') || {}; } catch(e){ cnDeptLabels = {}; }
+      cnLabelsApply_();
+      cnDeptNameFill_();
+    })();
 
     function pbTabOf_(dept){
       if(dept === 'ER Wardmen') return 'ER';
