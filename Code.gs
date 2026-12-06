@@ -2698,6 +2698,7 @@ function getPlaybookChecks(data) {
 
 // the row that holds the staff name on duty for each shift, one per date and department
 const PB_STAFF_ROW_ = '#staff';
+const PB_TICK_MARK_ = '✓';
 
 function pbCleanName_(v) {
   return (v || '').toString().replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, 60);
@@ -2758,8 +2759,8 @@ function setPlaybookTick(data) {
   var name = '';
   if (checked) {
     name = column === 'admin' ? cnTokenUser_(data.token) : (data.name || '').toString();
-    name = pbCleanName_(name);
-    if (!name) return { ok: false, error: 'Please type your name first' };
+    // staff no longer type a name: a tick is kept with a check mark and the time
+    name = pbCleanName_(name) || PB_TICK_MARK_;
   }
   var question = (data.question || '').toString();
   var all = cnQuestionsFromSheet_(cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID)));

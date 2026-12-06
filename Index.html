@@ -2245,30 +2245,9 @@
         <div class="form-card" id="pbCard" style="margin-bottom:16px;">
           <div class="section-label" id="pbTitle" style="margin-top:0;">Checklist</div>
           <div id="pbStaff">
-            <div class="pb-names">
-              <div class="pb-date"><div class="field-label">Date</div><input type="date" id="pbDate"></div>
-              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="0" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
-            </div>
-            <div id="pbNames2" style="display:none;">
-              <div class="section-label pb-names-title"></div>
-              <div class="pb-names"><div class="pb-date pb-blank"></div>
-              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="1" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              </div>
-            </div>
-            <div id="pbNames3" style="display:none;">
-              <div class="section-label pb-names-title"></div>
-              <div class="pb-names"><div class="pb-date pb-blank"></div>
-              <div><div class="field-label">7-3 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s1" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">3-11 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s2" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              <div><div class="field-label">11-7 staff</div><input type="text" class="pb-name" data-slot="2" data-col="s3" maxlength="60" autocomplete="off" placeholder="Name"></div>
-              </div>
-            </div>
+            <div class="pb-names"><div class="pb-date"><div class="field-label">Date</div><input type="date" id="pbDate"></div></div>
           </div>
-          <div class="desc" style="margin:10px 0 0;">Enter the staff name for the shift, then tick in order - no skipping. Names and ticks save automatically.</div>
+          <div class="desc" style="margin:10px 0 0;">Tick in order - no skipping. Ticks save automatically.</div>
           <div class="desc" id="pbProgress" style="margin:4px 0;"></div>
           <div id="pbWarn" class="pb-warn" style="display:none;" role="alert"></div>
           <div id="pbList"></div>
@@ -8841,53 +8820,6 @@ function roomsSaveAllFacilityFlags_(){
     var auditData = null;
     var auditBusy = false;
     var auditFilter = 'attention';
-    var pbNamePend = {};
-
-    function pbNameInput_(dept, col){
-      var slot = pbGroups_().indexOf(dept);
-      return document.querySelector('#pbStaff .pb-name[data-slot="' + slot + '"][data-col="' + col + '"]');
-    }
-
-    // Shows the saved staff names for the selected date; never overwrites a box being typed in.
-    function pbNamesFill_(){
-      var groups = pbGroups_(), date = pbDate_(), admin = cnHasToken_();
-      [1, 2].forEach(function(g){
-        var block = document.getElementById('pbNames' + (g + 1));
-        block.style.display = groups[g] ? 'block' : 'none';
-        if(groups[g]) block.querySelector('.pb-names-title').textContent = cnLabel_(groups[g]) + ' staff';
-      });
-      document.querySelectorAll('#pbStaff .pb-name').forEach(function(el){
-        var dept = groups[Number(el.getAttribute('data-slot'))];
-        if(!dept) return;
-        var key = pbKey_(dept), col = el.getAttribute('data-col'), data = pbCache[key];
-        el.setAttribute('aria-label', cnLabel_(dept) + ' ' + col + ' staff name');
-        el.disabled = !data || (!admin && !pbStaffDateOk_(date));
-        if(document.activeElement === el && el.getAttribute('data-key') === key) return;
-        el.setAttribute('data-key', key);
-        var pend = pbNamePend[key + '|' + col];
-        el.value = pend !== undefined ? pend : ((data && data['#staff'] && data['#staff'][col]) || '');
-      });
-    }
-
-    function pbNameSave_(el){
-      var key = el.getAttribute('data-key');
-      if(!key) return;
-      var date = key.split('|')[0], dept = key.split('|')[1], col = el.getAttribute('data-col');
-      var name = el.value.trim(), id = key + '|' + col;
-      pbNamePend[id] = name;
-      pbMsg_('Saving name...');
-      pbQueue = pbQueue.then(function(){
-        return cnRun_('setPlaybookStaff', { date: date, department: dept, column: col, name: name, token: cnHasToken_() ? cnToken : '' }, 30000);
-      }).then(function(res){
-        if(!res || !res.ok) throw new Error((res && res.error) || 'Could not save the name.');
-        if(pbNamePend[id] === name) delete pbNamePend[id];
-        if(pbCache[key]) pbCache[key]['#staff'] = res.item;
-        pbMsg_('Saved.', 'success');
-      }).catch(function(){
-        // the typed name stays in the box so the ticks can still use it
-        pbMsg_('Name not saved yet. Check your connection and type it again.', 'error');
-      });
-    }
 
     function pbDate_(){
       var el = document.getElementById('pbDate');
@@ -8998,7 +8930,6 @@ function roomsSaveAllFacilityFlags_(){
       if(!box) return;
       var groups = pbGroups_(), date = pbDate_();
       var admin = cnHasToken_();
-      pbNamesFill_();
       document.getElementById('pbTitle').textContent = cnLabel_(groups[0]) + ' checklist';
       var head = '<div class="pb-row pb-head"><div>Item</div>' + PB_COLUMNS.map(function(c){ return '<div class="pb-col">' + c.label + '</div>'; }).join('') + '</div>';
       var count = { s1: 0, s2: 0, s3: 0, admin: 0 };
@@ -9021,7 +8952,7 @@ function roomsSaveAllFacilityFlags_(){
             var off = !data || !!pend;
             if(!admin) off = off || c.key === 'admin' || !pbStaffDateOk_(date) || (!!it.admin && !!who);
             h += '<label class="pb-col' + (skipped ? ' pb-missed' : '') + '"><span class="pb-lbl">' + c.label + '</span><input type="checkbox" data-dept="' + dept + '" data-i="' + i + '" data-col="' + c.key + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="' + escapeHtml_(cnLabel_(dept)) + ' ' + c.long + ' check for item ' + (i + 1) + (skipped ? ' - skipped' : '') + '">';
-            h += '<span class="pb-who">' + (pend ? 'saving...' : skipped ? 'SKIPPED' : escapeHtml_(who) + (when ? '<br>' + escapeHtml_(when.slice(11)) : '')) + '</span></label>';
+            h += '<span class="pb-who">' + (pend ? 'saving...' : skipped ? 'SKIPPED' : (who === '✓' ? '' : escapeHtml_(who) + (when ? '<br>' : '')) + (when ? escapeHtml_(when.slice(11)) : '')) + '</span></label>';
           });
           h += '</div>';
         });
@@ -9062,17 +8993,6 @@ function roomsSaveAllFacilityFlags_(){
       var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
       var question = CN_QUESTIONS[dept][i];
       var checked = box.checked;
-      var nameEl = col === 'admin' ? null : pbNameInput_(dept, col);
-      var name = nameEl ? nameEl.value.trim() : '';
-      if(nameEl && checked && !name){
-        box.checked = false;
-        var label = PB_COLUMNS.filter(function(c){ return c.key === col; })[0].label;
-        var ask = 'Enter the ' + label + ' staff name for ' + cnLabel_(dept) + ' first, then tick.';
-        pbMsg_(ask, 'error');
-        alert(ask);
-        nameEl.focus();
-        return;
-      }
       if(col !== 'admin' && checked){
         var missing = [];
         for(var n = 0; n < i; n++){ if(!pbTicked_(key, n, col)) missing.push(n + 1); }
@@ -9089,7 +9009,7 @@ function roomsSaveAllFacilityFlags_(){
       pbMsg_('Saving...');
       // one save at a time, so the server receives the ticks in the order they were made
       pbQueue = pbQueue.then(function(){
-        return cnRun_('setPlaybookTick', { date: date, department: dept, question: question, column: col, checked: checked, name: name, token: cnHasToken_() ? cnToken : '' }, 30000);
+        return cnRun_('setPlaybookTick', { date: date, department: dept, question: question, column: col, checked: checked, token: cnHasToken_() ? cnToken : '' }, 30000);
       }).then(function(res){
         delete pbBusy[busy];
         if(res && res.items){
@@ -9226,7 +9146,7 @@ function roomsSaveAllFacilityFlags_(){
               if(it.admin) verified++;
               if(!it[c.key]){ missed.push((i + 1) + '. ' + q); return; }
               done++;
-              if(!assigned && names.indexOf(it[c.key]) === -1) names.push(it[c.key]);
+              if(!assigned && it[c.key] !== '✓' && names.indexOf(it[c.key]) === -1) names.push(it[c.key]);
             });
             var status = done === qs.length ? 'Complete' : now >= until ? (done ? 'Incomplete' : 'Not done') : now >= from ? 'In progress' : 'Upcoming';
             if(status === 'Upcoming' && !done && !names.length) return;
@@ -9302,15 +9222,13 @@ function roomsSaveAllFacilityFlags_(){
       });
       var staff = Object.keys(people).map(function(k){ var s = auditSum_(people[k].list); s.name = people[k].name; return s; });
       staff.sort(function(a, b){ return (a.done / a.total - b.done / b.total) || a.name.localeCompare(b.name); });
-      h += '<div class="section-label">By staff (lowest first)</div>';
       if(staff.length){
+        h += '<div class="section-label">By staff (lowest first)</div>';
         h += '<div class="cn-report-wrap"><table class="cn-report" id="auditStaff"><thead><tr><th>Staff</th><th>Shifts</th><th>Complete</th><th>Adherence</th></tr></thead><tbody>';
         staff.forEach(function(s){
           h += '<tr><td>' + escapeHtml_(s.name) + '</td><td>' + s.shifts + '</td><td>' + s.complete + '</td>' + auditCell_(s.done, s.total) + '</tr>';
         });
         h += '</tbody></table></div>';
-      } else {
-        h += '<div class="desc" style="padding:0 4px;">No staff names recorded in finished shifts yet.</div>';
       }
 
       var shown = auditFilter === 'all' ? list : list.filter(function(r){ return r.status !== 'Complete'; });
@@ -9319,7 +9237,7 @@ function roomsSaveAllFacilityFlags_(){
       shown.forEach(function(r){
         var cls = r.status === 'Complete' ? 'good' : r.status === 'Incomplete' ? 'ok' : r.status === 'Not done' ? 'bad' : 'wait';
         h += '<details class="audit-shift"><summary><span class="audit-badge ' + cls + '">' + r.status + '</span> <strong>' + escapeHtml_(auditDay_(r.date)) + ' &middot; ' + r.shift + ' &middot; ' + escapeHtml_(cnFullLabel_(r.dept)) + '</strong>' +
-          '<span class="audit-sub">' + (r.names.length ? escapeHtml_(r.names.join(', ')) : 'No name entered') + ' &middot; ticked ' + r.done + '/' + r.total + ' &middot; admin ' + r.verified + '/' + r.total + '</span></summary>';
+          '<span class="audit-sub">' + (r.names.length ? escapeHtml_(r.names.join(', ')) + ' &middot; ' : '') + 'ticked ' + r.done + '/' + r.total + ' &middot; admin ' + r.verified + '/' + r.total + '</span></summary>';
         h += r.missed.length ? '<div class="audit-missed"><div>Not ticked:</div><ul>' + r.missed.map(function(m){ return '<li>' + escapeHtml_(m) + '</li>'; }).join('') + '</ul></div>' : '<div class="audit-missed">All items ticked.</div>';
         h += '</details>';
       });
@@ -9337,9 +9255,6 @@ function roomsSaveAllFacilityFlags_(){
       });
       ['auditFrom', 'auditTo'].forEach(function(id){
         document.getElementById(id).addEventListener('change', function(){ auditLoad_(); });
-      });
-      document.getElementById('pbStaff').addEventListener('change', function(e){
-        if(e.target.classList.contains('pb-name')) pbNameSave_(e.target);
       });
       document.getElementById('pbDate').addEventListener('change', function(){
         pbDatePicked = !!this.value && this.value !== cnToday_();
