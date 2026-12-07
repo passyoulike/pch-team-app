@@ -1349,7 +1349,7 @@
     .att-m-R{ background:#ede9fe !important; color:#5b21b6 !important; }
     .att-m-OFF{ background:#e5e7eb !important; color:#374151 !important; }
     .att-m-LV{ background:#dbeafe !important; color:#1e40af !important; }
-    .att-wrap{ overflow-x:auto; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
+    .att-wrap{ overflow:auto; max-height:80vh; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
     table.att{ border-collapse:separate; border-spacing:0; width:100%; font-size:12.5px; }
     table.att th, table.att td{ padding:5px 5px; border-bottom:1px solid #eef2f6; border-right:1px solid #f1f5f9; text-align:center; white-space:nowrap; background:#fff; }
     table.att thead th{ background:#f1f5f9; color:#0e7490; font-weight:700; }
@@ -1359,6 +1359,10 @@
     table.att .att-first{ position:sticky; left:154px; z-index:2; text-align:left; min-width:150px; max-width:230px; white-space:normal; font-weight:600; color:#111827; }
     table.att .att-first .att-title{ margin-left:5px; font-size:10px; font-weight:700; color:#64748b; }
     @media (max-width:700px){ table.att .att-first{ position:static; } }
+    /* The heading row floats at the top while the list scrolls; its name cells also stay at the left. */
+    table.att thead th{ position:sticky; top:0; z-index:3; }
+    table.att thead th.att-num, table.att thead th.att-name, table.att thead th.att-first{ z-index:5; }
+    @media (max-width:700px){ table.att thead th.att-first{ position:sticky; left:auto; top:0; } }
     table.att td.att-abs{ background:#fef2f2; color:#b91c1c; font-weight:800; min-width:70px; font-size:14px; }
     table.att td.att-late{ background:#fffbeb; color:#b45309; font-weight:800; min-width:60px; font-size:14px; }
     table.att td.att-rel{ background:#f5f3ff; color:#5b21b6; font-weight:800; min-width:68px; font-size:14px; }
