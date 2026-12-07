@@ -7738,6 +7738,23 @@ function roomsSaveAllFacilityFlags_(){
       return first ? last + ', ' + first : last;
     }
 
+    // Staff with no duties, or the fewest, come first. A duty is a day marked P, L or R, or a day with biometric punches.
+    // Only saved data counts, so a row does not jump while marks are being changed. Equal counts keep the list order.
+    function attDuties_(person){
+      var n = 0;
+      attData.dates.forEach(function(d){
+        var m = person.marks[d] || '';
+        if(m === 'P' || m === 'L' || m === 'R' || (person.times && person.times[d])) n++;
+      });
+      return n;
+    }
+
+    function attSortedStaff_(){
+      return attData.staff.map(function(p, i){ return { p: p, i: i, n: attDuties_(p) }; })
+        .sort(function(a, b){ return (a.n - b.n) || (a.i - b.i); })
+        .map(function(x){ return x.p; });
+    }
+
     function attRender_(){
       var box = document.getElementById('attGrid');
       if(!attData) return;
@@ -7753,7 +7770,7 @@ function roomsSaveAllFacilityFlags_(){
       });
       h += '</tr></thead><tbody>';
       var sumA = 0, sumL = 0, sumR = 0, sumM = 0;
-      attData.staff.forEach(function(p, i){
+      attSortedStaff_().forEach(function(p, i){
         var c = attCounts_(p);
         sumA += c.abs; sumL += c.late; sumR += c.rel; sumM += c.miss;
         var n = attNameParts_(p.name);
