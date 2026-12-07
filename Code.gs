@@ -2077,7 +2077,8 @@ function chiefNurseLogin(creds) {
   }
   var exp = Date.now() + CN_TOKEN_TTL_MS_;
   var body = Utilities.base64EncodeWebSafe(exp + '|' + (creds.username || '').toString().trim());
-  return { ok: true, token: body + '.' + cnSign_(body), expiresAt: exp };
+  var token = body + '.' + cnSign_(body);
+  return { ok: true, token: token, expiresAt: exp, isSuper: cnIsSuper_(token) };
 }
 
 function getChiefNurseFolder_() {
@@ -2314,7 +2315,8 @@ function getTabSettings() {
 }
 
 function saveTabSettings(data) {
-  if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
   if (!data.tabs || typeof data.tabs !== 'object') return { ok: false, error: 'Nothing to save' };
   var tabs = cleanTabSettings_(data.tabs);
   PropertiesService.getScriptProperties().setProperty(TAB_SETTINGS_PROP_, JSON.stringify(tabs));
@@ -2355,6 +2357,115 @@ function saveDeptLabel(data) {
     labels = cleanDeptLabels_(labels);
     PropertiesService.getScriptProperties().setProperty(DEPT_LABELS_PROP_, JSON.stringify(labels));
     return { ok: true, labels: labels };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ----- Admin users -----
+// The 'Admin' sheet: A = username, B = password, C = role. A row whose role is "Super" is a superuser:
+// only a superuser can use the Admin tab (manage tabs, add or remove admin users). Other admins keep
+// their access to attendance, payroll, census, PPT, the playbook and the rest.
+function adminSheet_() {
+  return SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName('Admin');
+}
+
+function adminRows_(sheet) {
+  var n = Math.max(sheet.getLastRow(), 1);
+  var v = sheet.getRange(1, 1, n, 3).getValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var user = v[i][0] === '' || v[i][0] === null ? '' : v[i][0].toString().trim();
+    out.push({ row: i + 1, user: user, isHeader: i === 0 && user.toLowerCase() === 'username', super: /^super/i.test((v[i][2] || '').toString().trim()) });
+  }
+  return out;
+}
+
+function cnIsSuper_(token) {
+  if (!cnTokenValid_(token)) return false;
+  var user = cnTokenUser_(token);
+  var sheet = adminSheet_();
+  if (!user || !sheet) return false;
+  var rows = adminRows_(sheet);
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].user === user && !rows[i].isHeader) return rows[i].super;
+  }
+  return false;
+}
+
+function cnSuperError_(token) {
+  if (!cnTokenValid_(token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  if (!cnIsSuper_(token)) return { ok: false, error: 'Only a superuser can do this.' };
+  return null;
+}
+
+function adminUserList_(token) {
+  var me = cnTokenUser_(token);
+  var users = [];
+  adminRows_(adminSheet_()).forEach(function (r) {
+    if (!r.user || r.isHeader) return;
+    users.push({ username: r.user, role: r.super ? 'Superuser' : 'Admin', me: r.user === me });
+  });
+  return users;
+}
+
+function listAdminUsers(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  return { ok: true, users: adminUserList_(data.token) };
+}
+
+function addAdminUser(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var user = (data.username || '').toString().trim();
+  var pass = (data.password || '').toString();
+  if (!/^[A-Za-z0-9._-]{3,30}$/.test(user) || user.toLowerCase() === 'username') return { ok: false, error: 'Username: 3 to 30 letters or numbers (no spaces).' };
+  if (pass.length < 6 || pass.length > 40 || pass !== pass.trim()) return { ok: false, error: 'Password: 6 to 40 characters, no space at the start or end.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = adminSheet_();
+    var rows = adminRows_(sheet);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].user.toLowerCase() === user.toLowerCase()) return { ok: false, error: 'That username already exists.' };
+    }
+    // reuse the first empty row, otherwise add at the bottom of the username column
+    var at = 0;
+    for (var k = 1; k < rows.length; k++) {
+      if (!rows[k].user) { at = rows[k].row; break; }
+    }
+    if (!at) at = rows.length + 1;
+    var range = sheet.getRange(at, 1, 1, 3);
+    range.setNumberFormat('@');
+    range.setValues([[user, pass, '']]);
+    SpreadsheetApp.flush();
+    return { ok: true, users: adminUserList_(data.token) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeAdminUser(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var user = (data.username || '').toString().trim();
+  if (!user) return { ok: false, error: 'Choose a user.' };
+  if (user === cnTokenUser_(data.token)) return { ok: false, error: 'You cannot remove yourself.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = adminSheet_();
+    var rows = adminRows_(sheet);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].user !== user || rows[i].isHeader) continue;
+      if (rows[i].super) return { ok: false, error: 'A superuser cannot be removed here.' };
+      // clear the cells instead of deleting the row, so the HR list beside it keeps its place
+      sheet.getRange(rows[i].row, 1, 1, 3).clearContent();
+      SpreadsheetApp.flush();
+      return { ok: true, users: adminUserList_(data.token) };
+    }
+    return { ok: false, error: 'That user was not found.' };
   } finally {
     lock.releaseLock();
   }

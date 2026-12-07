@@ -214,6 +214,13 @@
     .admin-tab-row input[type="text"]{ flex:1 1 160px; width:auto; margin:0; }
     .admin-tab-hide{ display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; }
     .admin-tab-hide input{ width:18px; height:18px; margin:0; }
+    .admin-user-row{ display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:1px solid #eef0f3; font-size:13px; }
+    .admin-user-name{ flex:1 1 auto; font-weight:700; word-break:break-all; }
+    .admin-user-role{ flex:0 0 auto; font-size:11.5px; color:#6b7280; text-transform:uppercase; letter-spacing:0.4px; }
+    .admin-user-row button{ flex:0 0 auto; border:1px solid #fca5a5; background:#fff; color:#dc2626; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .admin-user-add{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .admin-user-add input{ flex:1 1 150px; min-width:0; margin:0; }
+    .admin-user-add .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 18px; }
     .admin-reset-btn{ display:block; margin:10px auto 0; background:none; border:none; color:#0e7490; font-weight:700; font-size:12.5px; cursor:pointer; text-decoration:underline; }
 
     .tab-panel{
@@ -2368,7 +2375,7 @@
 
       <div id="adminLoginCard" class="form-card">
         <div class="section-label" style="margin-top:0;">Admin Login</div>
-        <div class="desc" style="padding:0 4px 8px;">Admin login is needed to rename or hide tabs.</div>
+        <div class="desc" style="padding:0 4px 8px;">Superuser login is needed to manage tabs and admin users.</div>
         <div class="field-label">Username</div>
         <input type="text" id="adminLoginUser" autocomplete="off">
         <div class="field-label">Password</div>
@@ -2384,6 +2391,24 @@
         <button class="submit-btn" id="adminSaveBtn" type="button" onclick="adminTabSave_()">Save</button>
         <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original order and names, show all</button>
         <div class="status-msg" id="adminTabMsg"></div>
+      </div>
+
+      <div id="adminUsersCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Admin Users</div>
+        <div class="desc" style="padding:0 4px 8px;">Everyone listed here can log in as admin for attendance, payroll, census and the other admin features. Only a <strong>Superuser</strong> can open this Admin tab.</div>
+        <div id="adminUserList"></div>
+        <div class="field-label" style="margin-top:12px;">Add an admin user</div>
+        <div class="admin-user-add">
+          <input type="text" id="adminNewUser" maxlength="30" autocomplete="off" placeholder="Username">
+          <input type="password" id="adminNewPass" maxlength="40" autocomplete="new-password" placeholder="Password (6 or more)">
+          <button type="button" class="submit-btn" id="adminAddBtn" onclick="adminUserAdd_()">Add admin</button>
+        </div>
+        <div class="status-msg" id="adminUsersMsg"></div>
+      </div>
+
+      <div id="adminNoticeCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Superuser only</div>
+        <div class="desc" style="padding:0 4px;">You are logged in as an admin, so attendance, payroll, census and the other admin features are open to you. Managing tabs and admin users is for a superuser only. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
       </div>
 
     </div>
@@ -6518,9 +6543,19 @@ function roomsSaveAllFacilityFlags_(){
 
     var cnToken = '';
     var cnTokenExp = 0;
+    var cnSuper = false;
     var cnAuthReady = cnStore.get('auth:token').then(function(a){
-      if(a && a.token && a.exp > Date.now()){ cnToken = a.token; cnTokenExp = a.exp; }
+      if(a && a.token && a.exp > Date.now()){ cnToken = a.token; cnTokenExp = a.exp; cnSuper = !!a.sup; }
+      // a login saved before superusers existed: ask the server once
+      if(cnToken && a && a.sup === undefined){
+        return cnRun_('listAdminUsers', { token: cnToken }, 20000).then(function(r){ cnSuper = !!(r && r.ok); }).catch(function(){});
+      }
     });
+
+    // Superusers can use the Admin tab (tabs and admin users); the server checks this again on every save.
+    function cnIsSuper_(){
+      return cnHasToken_() && cnSuper;
+    }
 
     function cnHasToken_(){
       return !!cnToken && cnTokenExp > Date.now();
@@ -6529,6 +6564,8 @@ function roomsSaveAllFacilityFlags_(){
     function cnClearToken_(){
       cnToken = '';
       cnTokenExp = 0;
+      cnSuper = false;
+      adminUsers = null;
       cnStore.del('auth:token');
     }
 
@@ -6549,7 +6586,8 @@ function roomsSaveAllFacilityFlags_(){
         if(res && res.ok){
           cnToken = res.token;
           cnTokenExp = res.expiresAt - 60000;
-          cnStore.set('auth:token', { token: cnToken, exp: cnTokenExp });
+          cnSuper = !!res.isSuper;
+          cnStore.set('auth:token', { token: cnToken, exp: cnTokenExp, sup: cnSuper });
           document.getElementById(ids.pass).value = '';
           cnSyncState.needLogin = false;
           schedIsAdmin = true;
@@ -8717,14 +8755,89 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function adminApplyAuth_(){
-      var admin = cnHasToken_();
+      var admin = cnHasToken_(), sup = cnIsSuper_();
       var card = document.getElementById('adminLoginCard');
       if(!card) return;
       card.style.display = admin ? 'none' : 'block';
-      document.getElementById('adminTabsCard').style.display = admin ? 'block' : 'none';
-      if(!admin){ tabEditDirty = false; adminTabMsg_(''); }
-      else if(!tabEditDirty) adminTabRender_();
+      document.getElementById('adminTabsCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminUsersCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminNoticeCard').style.display = admin && !sup ? 'block' : 'none';
+      if(!sup){ tabEditDirty = false; adminTabMsg_(''); }
+      else {
+        if(!tabEditDirty) adminTabRender_();
+        if(!adminUsers) adminUsersLoad_();
+      }
       tabsApply_();
+    }
+
+    // ----- Admin users (superuser only) -----
+    var adminUsers = null;
+
+    function adminUsersMsg_(text, cls){
+      var el = document.getElementById('adminUsersMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function adminUsersRender_(){
+      var box = document.getElementById('adminUserList');
+      if(!adminUsers){ box.innerHTML = '<div class="desc" style="padding:0 4px;">Loading...</div>'; return; }
+      box.innerHTML = adminUsers.map(function(u){
+        var removable = !u.me && u.role !== 'Superuser';
+        return '<div class="admin-user-row"><span class="admin-user-name">' + escapeHtml_(u.username) + (u.me ? ' (you)' : '') + '</span><span class="admin-user-role">' + escapeHtml_(u.role) + '</span>' +
+          (removable ? '<button type="button" data-remove="' + escapeHtml_(u.username) + '">Remove</button>' : '') + '</div>';
+      }).join('') || '<div class="desc" style="padding:0 4px;">No admin users.</div>';
+    }
+
+    function adminUsersFail_(err, fallback){
+      if(err && err.code === 'LOGIN_REQUIRED'){
+        cnClearToken_();
+        cnApplyAuth_();
+        var m = document.getElementById('adminLoginMsg');
+        m.textContent = 'Your session expired. Please log in again.';
+        m.className = 'status-msg error';
+        return;
+      }
+      adminUsersMsg_((err && err.message && err.message !== 'Timed out') ? err.message : fallback, 'error');
+    }
+
+    function adminUsersLoad_(){
+      if(!cnIsSuper_()) return;
+      adminUsersRender_();
+      cnRun_('listAdminUsers', { token: cnToken }, 30000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not load the admin users');
+        adminUsers = res.users;
+        adminUsersRender_();
+      }).catch(function(err){ adminUsersFail_(err, 'Could not load the admin users. Check your connection.'); });
+    }
+
+    function adminUserAdd_(){
+      var user = document.getElementById('adminNewUser').value.trim();
+      var pass = document.getElementById('adminNewPass').value;
+      if(!user || !pass){ adminUsersMsg_('Type a username and a password.', 'error'); return; }
+      var btn = document.getElementById('adminAddBtn');
+      btn.disabled = true;
+      adminUsersMsg_('Saving...', '');
+      cnRun_('addAdminUser', { token: cnToken, username: user, password: pass }, 30000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not add the user');
+        adminUsers = res.users;
+        adminUsersRender_();
+        document.getElementById('adminNewUser').value = '';
+        document.getElementById('adminNewPass').value = '';
+        adminUsersMsg_('Added "' + user + '". They can log in as admin now.', 'success');
+      }).catch(function(err){ btn.disabled = false; adminUsersFail_(err, 'Could not add the user. Check your connection and try again.'); });
+    }
+
+    function adminUserRemove_(user){
+      if(!confirm('Remove admin "' + user + '"? They will no longer be able to log in as admin.')) return;
+      adminUsersMsg_('Removing...', '');
+      cnRun_('removeAdminUser', { token: cnToken, username: user }, 30000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not remove the user');
+        adminUsers = res.users;
+        adminUsersRender_();
+        adminUsersMsg_('Removed "' + user + '".', 'success');
+      }).catch(function(err){ adminUsersFail_(err, 'Could not remove the user. Check your connection and try again.'); });
     }
 
     function adminTabLogin_(){
@@ -8812,6 +8925,10 @@ function roomsSaveAllFacilityFlags_(){
       tabsApply_();
       document.getElementById('adminLoginCard').addEventListener('keydown', function(e){
         if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); adminTabLogin_(); }
+      });
+      document.getElementById('adminUserList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-remove]');
+        if(b) adminUserRemove_(b.getAttribute('data-remove'));
       });
       cnAuthReady.then(function(){ adminApplyAuth_(); });
     })();
