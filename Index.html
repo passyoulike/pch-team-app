@@ -1373,6 +1373,8 @@
     .att-t-grace{ background:#fef08a; color:#854d0e; }
     .att-t-late{ background:#fecaca; color:#b91c1c; font-weight:800; }
     .att-t-missed{ background:#fb923c; color:#431407; font-weight:800; }
+    table.att td.att-ir{ background:#fdf2f8; color:#9d174d; font-weight:800; min-width:52px; font-size:14px; }
+    table.att td.att-ir button{ border:none; background:none; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; padding:0 6px; }
     table.att td.att-miss{ background:#fff7ed; color:#c2410c; font-weight:800; min-width:70px; font-size:14px; }
     .att-shift-key{ display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin:0 4px 10px; font-size:12px; color:#475569; }
     .att-shift-key .att-t{ display:inline-block; margin:0; padding:2px 7px; font-weight:700; }
@@ -7720,6 +7722,28 @@ function roomsSaveAllFacilityFlags_(){
       return c;
     }
 
+    // The number of IRs is shown to everyone; only a superuser can open the reports behind it.
+    function attIrCell_(p){
+      var n = p.irCount || 0;
+      if(n && cnIsSuper_()) return '<button type="button" data-att="irview" title="View the IRs of this staff">' + n + '</button>';
+      return String(n);
+    }
+
+    function attIssueIr_(person){
+      irPendingId = person.id;
+      switchAttSub('ir');
+      var form = document.getElementById('attsub-ir');
+      if(form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function attViewIr_(person){
+      if(!cnIsSuper_()) return;
+      irFilter = { id: person.id, name: person.name };
+      irFilterKeep = true;
+      irScrollList = true;
+      switchAttSub('ir');
+    }
+
     function attTally_(period, total){
       return period + (total !== period ? '<small>total ' + total + '</small>' : '');
     }
@@ -7768,15 +7792,15 @@ function roomsSaveAllFacilityFlags_(){
         return;
       }
       var today = cnToday_();
-      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Last Name</th><th class="att-first">First Name</th><th>Absences</th><th>Late</th><th>Reliever</th><th>Missed<br>Time Out</th>';
+      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Last Name</th><th class="att-first">First Name</th><th>Absences</th><th>Late</th><th>Reliever</th><th>Missed<br>Time Out</th><th>IR</th>';
       attData.dates.forEach(function(d){
         h += '<th' + (d === today ? ' class="att-today"' : '') + '>' + attFmt_(d, { month: 'short', day: 'numeric' }) + '<small>' + attFmt_(d, { weekday: 'short' }) + '</small></th>';
       });
       h += '</tr></thead><tbody>';
-      var sumA = 0, sumL = 0, sumR = 0, sumM = 0;
+      var sumA = 0, sumL = 0, sumR = 0, sumM = 0, sumI = 0;
       attSortedStaff_().forEach(function(p, i){
         var c = attCounts_(p);
-        sumA += c.abs; sumL += c.late; sumR += c.rel; sumM += c.miss;
+        sumA += c.abs; sumL += c.late; sumR += c.rel; sumM += c.miss; sumI += p.irCount || 0;
         var n = attNameParts_(p.name);
         h += '<tr data-id="' + escapeHtml_(p.id) + '"><td class="att-num">' + (i + 1) + '</td><td class="att-name">';
         if(admin && attEditId === p.id){
@@ -7786,9 +7810,9 @@ function roomsSaveAllFacilityFlags_(){
         } else {
           h += escapeHtml_(n.last) + '</td><td class="att-first">' + escapeHtml_(n.first);
           if(n.title) h += '<span class="att-title">' + escapeHtml_(n.title) + '</span>';
-          if(admin) h += '<span class="att-name-tools"><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
+          if(admin) h += '<span class="att-name-tools"><button type="button" class="att-ir-btn" data-att="ir" title="Issue an IR to this staff">&#128221;</button><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
         }
-        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td><td class="att-miss">' + attTally_(c.miss, c.totalMiss) + '</td>';
+        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td><td class="att-miss">' + attTally_(c.miss, c.totalMiss) + '</td><td class="att-ir">' + attIrCell_(p) + '</td>';
         attData.dates.forEach(function(d){
           var m = attMark_(p, d);
           h += '<td' + (d === today ? ' class="att-today"' : '') + '>';
@@ -7809,7 +7833,7 @@ function roomsSaveAllFacilityFlags_(){
         });
         h += '</tr>';
       });
-      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-first"></td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td><td class="att-miss">' + sumM + '</td>';
+      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-first"></td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td><td class="att-miss">' + sumM + '</td><td class="att-ir">' + sumI + '</td>';
       attData.dates.forEach(function(){ h += '<td></td>'; });
       h += '</tr></tbody></table></div>';
       var wrap = box.querySelector('.att-wrap');
@@ -7934,6 +7958,8 @@ function roomsSaveAllFacilityFlags_(){
         var person = attPerson_(tr.getAttribute('data-id'));
         if(!person) return;
         var act = b.getAttribute('data-att');
+        if(act === 'ir'){ attIssueIr_(person); return; }
+        if(act === 'irview'){ attViewIr_(person); return; }
         if(act === 'edit'){ attEditId = person.id; attRender_(); var inp = grid.querySelector('.att-name-input'); if(inp) inp.focus(); }
         else if(act === 'cancel'){ attEditId = ''; attRender_(); }
         else if(act === 'save'){
@@ -8188,6 +8214,10 @@ function roomsSaveAllFacilityFlags_(){
     var irPolicies = [];
     var irPeople = null;
     var irHistory = [];
+    var irPendingId = '';
+    var irFilter = null;
+    var irFilterKeep = false;
+    var irScrollList = false;
     var irDoc = null;
     var irActionEdited = false;
     var irLastTemplate = '';
@@ -8213,7 +8243,7 @@ function roomsSaveAllFacilityFlags_(){
 
     // Incident reports are sensitive: wipe them from the page when the admin session ends.
     function irClear_(){
-      irHistory = []; irDoc = null;
+      irHistory = []; irDoc = null; irFilter = null;
       var l = document.getElementById('irList'); if(l) l.innerHTML = '';
       var p = document.getElementById('irPreview'); if(p) p.innerHTML = '';
       var w = document.getElementById('irPreviewWrap'); if(w) w.style.display = 'none';
@@ -8254,7 +8284,12 @@ function roomsSaveAllFacilityFlags_(){
         res.staff.forEach(function(p){ h += '<option value="' + escapeHtml_(p.id) + '">' + escapeHtml_(p.name) + '</option>'; });
         sel.innerHTML = h;
         sel.value = keep;
-        irShowAttendance_();
+        if(irPendingId){
+          // the IR icon next to a name was pressed: start the form for that person
+          sel.value = irPendingId;
+          irPendingId = '';
+          irOnEmployee_();
+        } else irShowAttendance_();
       }).catch(function(){ irMsg_('Could not load the staff list. Check your connection.', 'error'); });
       irLoadHistory_();
     }
@@ -8424,22 +8459,47 @@ function roomsSaveAllFacilityFlags_(){
         irLastTemplate = '';
         irActionEdited = false;
         irMsg_('Saved ' + res.irNo + ' for ' + res.employee + '.', 'success');
+        var filed = attPerson_(c.data.staffId);
+        if(filed){ filed.irCount = (filed.irCount || 0) + 1; attRender_(); }
         irLoadHistory_();
       }).catch(function(err){ btn.disabled = false; btn.textContent = 'Save IR'; irFail_(err); });
     }
 
+    function irRenderHistory_(){
+      var box = document.getElementById('irList');
+      var f = irFilter;
+      var rows = [];
+      irHistory.forEach(function(r, i){
+        if(f && !(r.staffId ? r.staffId === f.id : r.employee.toLowerCase().trim() === f.name.toLowerCase().trim())) return;
+        rows.push('<div class="ir-row"><div class="ir-row-main"><strong>' + escapeHtml_(r.employee) + '</strong> - ' + escapeHtml_(r.subject) +
+          '<div class="ir-row-meta">' + escapeHtml_(r.irNo) + ' - ' + escapeHtml_(irLongDate_(r.date)) + ' - ' + escapeHtml_(r.offense) + ' offense</div></div>' +
+          '<button type="button" data-ir="' + i + '">View / Print</button></div>');
+      });
+      var note = f ? '<div class="desc" style="padding:0 4px 8px;">Showing the IRs of <strong>' + escapeHtml_(f.name) + '</strong>. <a href="#" onclick="irShowAll_(); return false;">Show all</a></div>' : '';
+      box.innerHTML = note + (rows.join('') || '<div class="desc" style="padding:0 4px;">' + (f ? 'No IR filed for this person.' : 'No IR filed yet.') + '</div>');
+      if(irScrollList){ irScrollList = false; box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
+
+    function irShowAll_(){
+      irFilter = null;
+      irRenderHistory_();
+    }
+
     function irLoadHistory_(){
       var box = document.getElementById('irList');
+      if(!irFilterKeep) irFilter = null;
+      irFilterKeep = false;
+      if(!cnIsSuper_()){
+        irHistory = [];
+        box.innerHTML = '<div class="desc" style="padding:0 4px;">Filed IRs can be seen by a superuser only. You can still issue an IR above; its number shows in the IR column.</div>';
+        irSuggestOffense_();
+        return;
+      }
       cnRun_('getAttendanceIRs', cnToken, 60000).then(function(res){
         if(!cnHasToken_()) return;
         if(!res || !res.ok) throw cnServerError_(res, 'Could not load');
         irHistory = res.items || [];
-        if(!irHistory.length){ box.innerHTML = '<div class="desc" style="padding:0 4px;">No IR filed yet.</div>'; irSuggestOffense_(); return; }
-        box.innerHTML = irHistory.map(function(r, i){
-          return '<div class="ir-row"><div class="ir-row-main"><strong>' + escapeHtml_(r.employee) + '</strong> - ' + escapeHtml_(r.subject) +
-            '<div class="ir-row-meta">' + escapeHtml_(r.irNo) + ' - ' + escapeHtml_(irLongDate_(r.date)) + ' - ' + escapeHtml_(r.offense) + ' offense</div></div>' +
-            '<button type="button" data-ir="' + i + '">View / Print</button></div>';
-        }).join('');
+        irRenderHistory_();
         irSuggestOffense_();
       }).catch(function(err){
         if(err && err.code === 'LOGIN_REQUIRED'){ attFail_(err); return; }

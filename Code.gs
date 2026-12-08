@@ -3211,7 +3211,7 @@ function getAttendance(opts) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var staff = attReadStaff_(attStaffSheet_(ss));
   var byId = {};
-  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, bio: s.bio, marks: {}, times: {}, checks: {}, missed: {}, totalMissed: 0, totalAbsent: 0, totalLate: 0, totalReliever: 0 }; });
+  staff.forEach(function(s) { byId[s.id] = { id: s.id, name: s.name, bio: s.bio, marks: {}, times: {}, checks: {}, missed: {}, totalMissed: 0, totalAbsent: 0, totalLate: 0, totalReliever: 0, irCount: 0 }; });
 
   var marks = ss.getSheetByName(ATT_MARKS_SHEET_);
   if (marks && marks.getLastRow() >= 2) {
@@ -3250,6 +3250,10 @@ function getAttendance(opts) {
       if (inPeriod[date]) person.marks[date] = mark;
     });
   }
+
+  // How many IRs each person has is open to everyone; what the reports say is for a superuser only.
+  var irCounts = irCountsByStaff_(ss, staff);
+  Object.keys(irCounts).forEach(function(id) { if (byId[id]) byId[id].irCount = irCounts[id]; });
 
   var list = staff.map(function(s) { return byId[s.id]; });
   list.sort(function(a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : (x > y ? 1 : 0); });
@@ -3481,6 +3485,7 @@ function irRead_(sheet) {
     var s = function(v) { return v === null || v === undefined ? '' : v.toString(); };
     out.push({
       irNo: irNo,
+      staffId: s(r[6]).trim(),
       date: formatDateKey_(r[1]),
       reportedBy: s(r[2]),
       employee: s(r[3]),
@@ -3495,9 +3500,31 @@ function irRead_(sheet) {
   return out;
 }
 
-// Incident reports name staff, so listing them needs the admin login too.
+// Number of incident reports per staff id. A report belongs to a person by the staff id saved with it,
+// or, for older reports that have none, by the name.
+function irCountsByStaff_(ss, staff) {
+  var counts = {};
+  var sheet = ss.getSheetByName(IR_SHEET_NAME_);
+  if (!sheet || sheet.getLastRow() < 2) return counts;
+  var byId = {}, byName = {};
+  staff.forEach(function(s) {
+    byId[s.id] = true;
+    var k = s.name.toString().toLowerCase().trim();
+    if (!byName[k]) byName[k] = s.id;
+  });
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 9).getValues().forEach(function(r) {
+    if (!r[8]) return;
+    var id = r[6] ? r[6].toString().trim() : '';
+    var hit = byId[id] ? id : byName[(r[3] === null || r[3] === undefined ? '' : r[3]).toString().toLowerCase().trim()];
+    if (hit) counts[hit] = (counts[hit] || 0) + 1;
+  });
+  return counts;
+}
+
+// What an incident report says is for a superuser only.
 function getAttendanceIRs(token) {
-  if (!cnTokenValid_(token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var denied = cnSuperError_(token);
+  if (denied) return denied;
   var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(IR_SHEET_NAME_);
   if (!sheet) return { ok: true, items: [] };
   var items = irRead_(sheet);
@@ -3539,7 +3566,7 @@ function saveAttendanceIR(data) {
     var row = sheet.getLastRow() + 1;
     var range = sheet.getRange(row, 1, 1, IR_HEADERS_.length);
     range.setNumberFormats([['General', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']]);
-    range.setValues([[new Date(), date, reportedBy, person.name, subject, details, '', policy, irNo, offense, action, cnTokenUser_(data.token)]]);
+    range.setValues([[new Date(), date, reportedBy, person.name, subject, details, person.id, policy, irNo, offense, action, cnTokenUser_(data.token)]]);
     return { ok: true, irNo: irNo, employee: person.name };
   } finally {
     lock.releaseLock();
