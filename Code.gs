@@ -3251,13 +3251,16 @@ function getAttendance(opts) {
     });
   }
 
-  // How many IRs each person has is open to everyone; what the reports say is for a superuser only.
-  var irCounts = irCountsByStaff_(ss, staff);
-  Object.keys(irCounts).forEach(function(id) { if (byId[id]) byId[id].irCount = irCounts[id]; });
+  // The IR counts, like the reports themselves, are sent to a superuser only.
+  var irShown = !!opts.token && cnIsSuper_(opts.token);
+  if (irShown) {
+    var irCounts = irCountsByStaff_(ss, staff);
+    Object.keys(irCounts).forEach(function(id) { if (byId[id]) byId[id].irCount = irCounts[id]; });
+  }
 
   var list = staff.map(function(s) { return byId[s.id]; });
   list.sort(function(a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : (x > y ? 1 : 0); });
-  return { ok: true, start: start, firstDate: ATT_START_, periodDays: ATT_PERIOD_DAYS_, dates: dates, staff: list };
+  return { ok: true, start: start, firstDate: ATT_START_, periodDays: ATT_PERIOD_DAYS_, dates: dates, staff: list, irShown: irShown };
 }
 
 function saveAttendanceMarks(data) {

@@ -7653,7 +7653,9 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('attBioCard').style.display = admin ? 'block' : 'none';
       if(!admin) attBioClear_();
       if(!admin) attEditId = '';
-      if(attData) attRender_();
+      // the IR counts come from the server only for a superuser, so load again when that changes
+      if(attData && !!attData.irShown !== cnIsSuper_()) attLoad_();
+      else if(attData) attRender_();
       attUpdateSaveBar_();
       document.getElementById('attSubTabs').style.display = admin ? 'flex' : 'none';
       if(!admin){ irClear_(); switchAttSub('monitor'); }
@@ -7675,7 +7677,7 @@ function roomsSaveAllFacilityFlags_(){
     function attLoad_(){
       var wanted = attStart;
       if(!attData || attData.start !== wanted) document.getElementById('attGrid').innerHTML = '<div class="desc" style="padding:0 4px;">Loading attendance...</div>';
-      cnRun_('getAttendance', { start: wanted }, 60000).then(function(res){
+      cnRun_('getAttendance', { start: wanted, token: cnIsSuper_() ? cnToken : '' }, 60000).then(function(res){
         if(wanted !== attStart) return;
         if(!res || !res.ok) throw new Error('Could not load');
         attData = res;
@@ -7792,7 +7794,8 @@ function roomsSaveAllFacilityFlags_(){
         return;
       }
       var today = cnToday_();
-      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Last Name</th><th class="att-first">First Name</th><th>Absences</th><th>Late</th><th>Reliever</th><th>Missed<br>Time Out</th><th>IR</th>';
+      var showIr = cnIsSuper_() && !!attData.irShown;
+      var h = '<div class="att-wrap"><table class="att"><thead><tr><th class="att-num">#</th><th class="att-name">Last Name</th><th class="att-first">First Name</th><th>Absences</th><th>Late</th><th>Reliever</th><th>Missed<br>Time Out</th>' + (showIr ? '<th>IR</th>' : '');
       attData.dates.forEach(function(d){
         h += '<th' + (d === today ? ' class="att-today"' : '') + '>' + attFmt_(d, { month: 'short', day: 'numeric' }) + '<small>' + attFmt_(d, { weekday: 'short' }) + '</small></th>';
       });
@@ -7812,7 +7815,7 @@ function roomsSaveAllFacilityFlags_(){
           if(n.title) h += '<span class="att-title">' + escapeHtml_(n.title) + '</span>';
           if(admin) h += '<span class="att-name-tools"><button type="button" class="att-ir-btn" data-att="ir" title="Issue an IR to this staff">&#128221;</button><button type="button" data-att="edit" title="Rename">&#9998;</button><button type="button" class="att-del" data-att="del" title="Remove">&times;</button></span>';
         }
-        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td><td class="att-miss">' + attTally_(c.miss, c.totalMiss) + '</td><td class="att-ir">' + attIrCell_(p) + '</td>';
+        h += '</td><td class="att-abs">' + attTally_(c.abs, c.totalAbs) + '</td><td class="att-late">' + attTally_(c.late, c.totalLate) + '</td><td class="att-rel">' + attTally_(c.rel, c.totalRel) + '</td><td class="att-miss">' + attTally_(c.miss, c.totalMiss) + '</td>' + (showIr ? '<td class="att-ir">' + attIrCell_(p) + '</td>' : '');
         attData.dates.forEach(function(d){
           var m = attMark_(p, d);
           h += '<td' + (d === today ? ' class="att-today"' : '') + '>';
@@ -7833,7 +7836,7 @@ function roomsSaveAllFacilityFlags_(){
         });
         h += '</tr>';
       });
-      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-first"></td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td><td class="att-miss">' + sumM + '</td><td class="att-ir">' + sumI + '</td>';
+      h += '<tr class="att-total"><td class="att-num"></td><td class="att-name">Total</td><td class="att-first"></td><td class="att-abs" id="attSumA">' + sumA + '</td><td class="att-late" id="attSumL">' + sumL + '</td><td class="att-rel" id="attSumR">' + sumR + '</td><td class="att-miss">' + sumM + '</td>' + (showIr ? '<td class="att-ir">' + sumI + '</td>' : '');
       attData.dates.forEach(function(){ h += '<td></td>'; });
       h += '</tr></tbody></table></div>';
       var wrap = box.querySelector('.att-wrap');
@@ -8491,7 +8494,7 @@ function roomsSaveAllFacilityFlags_(){
       irFilterKeep = false;
       if(!cnIsSuper_()){
         irHistory = [];
-        box.innerHTML = '<div class="desc" style="padding:0 4px;">Filed IRs can be seen by a superuser only. You can still issue an IR above; its number shows in the IR column.</div>';
+        box.innerHTML = '<div class="desc" style="padding:0 4px;">Filed IRs can be seen by a superuser only. You can still issue an IR above.</div>';
         irSuggestOffense_();
         return;
       }
