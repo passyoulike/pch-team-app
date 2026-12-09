@@ -222,6 +222,20 @@
     .admin-user-add{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .admin-user-add input{ flex:1 1 150px; min-width:0; margin:0; }
     .admin-user-add .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 18px; }
+    .dir-form{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .dir-form input{ flex:1 1 200px; min-width:0; margin:0; }
+    .dir-form .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 22px; }
+    .dir-cancel{ border:1px solid #d1d5db; background:#fff; border-radius:10px; padding:10px 16px; font-weight:700; cursor:pointer; }
+    .dir-only{ display:flex; align-items:center; gap:8px; font-size:12.5px; margin-top:8px; cursor:pointer; }
+    .dir-only input{ width:17px; height:17px; margin:0; }
+    .dir-group{ margin:12px 0 2px; font-size:11px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; color:#0e7490; }
+    .dir-row{ display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #eef0f3; }
+    .dir-main{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; font-size:12.5px; color:#374151; overflow-wrap:anywhere; }
+    .dir-main strong{ font-size:13px; color:#111827; }
+    .dir-main small{ color:#6b7280; font-size:11px; }
+    .dir-none{ color:#b91c1c; font-weight:700; }
+    .dir-row button{ flex:0 0 auto; border:1px solid #0e7490; background:#fff; color:#0e7490; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .dir-row button.dir-del{ border-color:#fca5a5; color:#dc2626; }
     .admin-reset-btn{ display:block; margin:10px auto 0; background:none; border:none; color:#0e7490; font-weight:700; font-size:12.5px; cursor:pointer; text-decoration:underline; }
 
     .tab-panel{
@@ -2431,6 +2445,25 @@
         <div class="status-msg" id="adminLoginMsg"></div>
       </div>
 
+      <div id="adminStaffCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Staff Directory</div>
+        <div class="desc" style="padding:0 4px 8px;">Names, emails, phone numbers and addresses from the Register sheet. <a href="#" onclick="dirLoad_(); return false;">Refresh</a></div>
+        <div class="field-label" id="dirFormTitle">Add a person</div>
+        <div class="dir-form">
+          <input type="text" id="dirName" maxlength="80" autocomplete="off" placeholder="Name (LAST, FIRST)">
+          <input type="email" id="dirEmail" maxlength="120" autocomplete="off" placeholder="Email">
+          <input type="text" id="dirPhone" maxlength="40" autocomplete="off" placeholder="Phone number">
+          <input type="text" id="dirAddress" maxlength="200" autocomplete="off" placeholder="Address">
+          <button type="button" class="submit-btn" id="dirSaveBtn" onclick="dirSave_()">Add</button>
+          <button type="button" class="dir-cancel" id="dirCancelBtn" onclick="dirResetForm_()" style="display:none;">Cancel</button>
+        </div>
+        <div class="status-msg" id="dirMsg"></div>
+        <input type="text" id="dirSearch" autocomplete="off" placeholder="Search name or email" oninput="dirRender_()">
+        <label class="dir-only"><input type="checkbox" id="dirNoEmail" onchange="dirRender_()"> Show only those without an email</label>
+        <div class="desc" id="dirCount" style="padding:4px;"></div>
+        <div id="dirList"></div>
+      </div>
+
       <div id="adminTabsCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Manage Tabs</div>
         <div class="desc" style="padding:0 4px 8px;">Use the arrows to move a tab, type a new name (leave blank to keep the original) or tick Hide, then Save. Changes apply to everyone when they open or reload the app. Hidden tabs still show faded to you while logged in. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
@@ -3189,6 +3222,7 @@
       }
       if(tab === 'admin'){
         adminTabOpen_();
+        cnAuthReady.then(function(){ if(cnIsSuper_() && !dirPeople) dirLoad_(); });
       }
       if(tab === 'doh'){
         dohOpen_();
@@ -9195,6 +9229,9 @@ function roomsSaveAllFacilityFlags_(){
       card.style.display = admin ? 'none' : 'block';
       document.getElementById('adminTabsCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminUsersCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminStaffCard').style.display = sup ? 'block' : 'none';
+      if(!sup) dirClear_();
+      else if(!dirPeople && document.getElementById('tab-admin').classList.contains('active')) dirLoad_();
       document.getElementById('adminNoticeCard').style.display = admin && !sup ? 'block' : 'none';
       if(!sup){ tabEditDirty = false; adminTabMsg_(''); }
       else {
@@ -9203,6 +9240,141 @@ function roomsSaveAllFacilityFlags_(){
       }
       tabsApply_();
     }
+
+    // ----- Staff directory (superuser only) -----
+    var dirPeople = null;
+    var dirEdit = null;
+
+    function dirMsg_(text, cls){
+      var el = document.getElementById('dirMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function dirFail_(err, fallback){
+      if(err && err.code === 'LOGIN_REQUIRED'){
+        cnClearToken_();
+        cnApplyAuth_();
+        var m = document.getElementById('adminLoginMsg');
+        m.textContent = 'Your session expired. Please log in again.';
+        m.className = 'status-msg error';
+        return;
+      }
+      dirMsg_((err && err.message && err.message !== 'Timed out') ? err.message : fallback, 'error');
+    }
+
+    // Personal details: wipe them from the page when the superuser session ends.
+    function dirClear_(){
+      dirPeople = null;
+      var list = document.getElementById('dirList');
+      if(!list) return;
+      list.innerHTML = '';
+      document.getElementById('dirCount').textContent = '';
+      document.getElementById('dirSearch').value = '';
+      dirResetForm_();
+    }
+
+    function dirLoad_(){
+      if(!cnIsSuper_()) return;
+      if(!dirPeople) document.getElementById('dirList').innerHTML = '<div class="desc" style="padding:0 4px;">Loading...</div>';
+      cnRun_('listStaffDirectory', { token: cnToken }, 60000).then(function(res){
+        if(!cnIsSuper_()) return;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not load the directory');
+        dirPeople = res.people;
+        dirRender_();
+      }).catch(function(err){
+        if(!dirPeople) document.getElementById('dirList').innerHTML = '';
+        dirFail_(err, 'Could not load the directory. Check your connection.');
+      });
+    }
+
+    function dirRender_(){
+      if(!dirPeople) return;
+      var q = document.getElementById('dirSearch').value.toLowerCase().trim();
+      var missing = document.getElementById('dirNoEmail').checked;
+      var h = '', heading = '', total = 0, without = 0, shown = 0;
+      dirPeople.forEach(function(p){
+        if(p.heading){ heading = p.name; return; }
+        total++;
+        if(!p.email) without++;
+        if(missing && p.email) return;
+        if(q && (p.name + ' ' + p.email).toLowerCase().indexOf(q) === -1) return;
+        shown++;
+        if(heading){ h += '<div class="dir-group">' + escapeHtml_(heading) + '</div>'; heading = ''; }
+        var more = [p.phone, p.address].filter(function(x){ return x; }).map(escapeHtml_).join(' &middot; ');
+        h += '<div class="dir-row" data-row="' + p.row + '"><div class="dir-main"><strong>' + escapeHtml_(p.name) + '</strong>' +
+          (p.email ? '<span>' + escapeHtml_(p.email) + '</span>' : '<span class="dir-none">No email</span>') +
+          (more ? '<small>' + more + '</small>' : '') + '</div>' +
+          '<button type="button" data-dir="edit">Edit</button><button type="button" class="dir-del" data-dir="del">Remove</button></div>';
+      });
+      document.getElementById('dirCount').textContent = total + ' people, ' + without + ' without an email' + (shown !== total ? ' (showing ' + shown + ')' : '');
+      document.getElementById('dirList').innerHTML = h || '<div class="desc" style="padding:0 4px;">No one found.</div>';
+    }
+
+    function dirResetForm_(){
+      dirEdit = null;
+      ['dirName', 'dirEmail', 'dirPhone', 'dirAddress'].forEach(function(id){ document.getElementById(id).value = ''; });
+      document.getElementById('dirFormTitle').textContent = 'Add a person';
+      document.getElementById('dirSaveBtn').textContent = 'Add';
+      document.getElementById('dirCancelBtn').style.display = 'none';
+      dirMsg_('');
+    }
+
+    function dirStartEdit_(p){
+      dirResetForm_();
+      dirEdit = { row: p.row, name: p.name };
+      document.getElementById('dirName').value = p.name;
+      document.getElementById('dirEmail').value = p.email;
+      document.getElementById('dirPhone').value = p.phone;
+      document.getElementById('dirAddress').value = p.address;
+      document.getElementById('dirFormTitle').textContent = 'Editing ' + p.name;
+      document.getElementById('dirSaveBtn').textContent = 'Save changes';
+      document.getElementById('dirCancelBtn').style.display = 'inline-block';
+      document.getElementById('dirFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function dirSave_(){
+      var v = function(id){ return document.getElementById(id).value.trim(); };
+      var data = { token: cnToken, name: v('dirName'), email: v('dirEmail'), phone: v('dirPhone'), address: v('dirAddress') };
+      if(!data.name){ dirMsg_('Type the name.', 'error'); return; }
+      var editing = dirEdit;
+      if(editing){ data.row = editing.row; data.oldName = editing.name; }
+      var btn = document.getElementById('dirSaveBtn');
+      btn.disabled = true;
+      dirMsg_('Saving...', '');
+      cnRun_('saveStaffEntry', data, 30000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        dirPeople = res.people;
+        dirResetForm_();
+        dirRender_();
+        dirMsg_((editing ? 'Saved ' : 'Added ') + data.name + '.', 'success');
+      }).catch(function(err){ btn.disabled = false; dirFail_(err, 'Could not save. Check your connection and try again.'); });
+    }
+
+    function dirRemove_(p){
+      if(!confirm('Remove ' + p.name + ' from the Register sheet? Their name, email, phone, address and register password are erased.')) return;
+      dirMsg_('Removing...', '');
+      cnRun_('removeStaffEntry', { token: cnToken, row: p.row, name: p.name }, 30000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not remove');
+        dirPeople = res.people;
+        dirResetForm_();
+        dirRender_();
+        dirMsg_('Removed ' + p.name + '.', 'success');
+      }).catch(function(err){ dirFail_(err, 'Could not remove. Check your connection and try again.'); });
+    }
+
+    (function dirBoot_(){
+      document.getElementById('dirList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-dir]');
+        if(!b || !cnIsSuper_() || !dirPeople) return;
+        var row = Number(b.closest('.dir-row').getAttribute('data-row'));
+        var p = dirPeople.filter(function(x){ return x.row === row; })[0];
+        if(!p) return;
+        if(b.getAttribute('data-dir') === 'edit') dirStartEdit_(p);
+        else dirRemove_(p);
+      });
+    })();
 
     // ----- Admin users (superuser only) -----
     var adminUsers = null;

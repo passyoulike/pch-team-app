@@ -1895,6 +1895,109 @@ function getDirectoryList() {
   return out;
 }
 
+// ----- Staff directory (Admin tab, superuser only) -----
+// The 'Register' sheet: A name, B password, C email, D phone, E address.
+// Columns F and I copy A and C by formula (the policy email blast reads I). The password is never sent to the app.
+var DIR_HEADINGS_ = /^(laboratory|emergency room|station$|midwife$|nursing attendant|philhealth|maintenance$|wardmen$|ambulance driver|canteen|dietary|housekeeping|pharmacy|electrician|expected total)/i;
+
+function dirSheet_() {
+  return SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName('Register');
+}
+
+function dirText_(v) {
+  return v === null || v === undefined ? '' : v.toString().trim();
+}
+
+function dirRows_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, 5).getValues().map(function(v, i) {
+    var name = dirText_(v[0]);
+    var email = dirText_(v[2]);
+    return { row: i + 2, name: name, email: email, phone: dirText_(v[3]), address: dirText_(v[4]), heading: !!name && !email && DIR_HEADINGS_.test(name) };
+  });
+}
+
+function dirList_(sheet) {
+  return dirRows_(sheet).filter(function(r) { return r.name && !/^expected total/i.test(r.name); });
+}
+
+function listStaffDirectory(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var sheet = dirSheet_();
+  if (!sheet) return { ok: false, error: 'Register sheet not found' };
+  return { ok: true, people: dirList_(sheet) };
+}
+
+// Adds a person (no row given) or changes one.
+function saveStaffEntry(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var clean = function(v, max) { return dirText_(v).replace(/\s+/g, ' ').slice(0, max); };
+  var name = clean(data.name, 80), email = clean(data.email, 120), phone = clean(data.phone, 40), address = clean(data.address, 200);
+  if (!name) return { ok: false, error: 'Type the name.' };
+  if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return { ok: false, error: 'That email address does not look right.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = dirSheet_();
+    if (!sheet) return { ok: false, error: 'Register sheet not found' };
+    var rows = dirRows_(sheet);
+    var row = Number(data.row) || 0;
+    if (row) {
+      var current = rows.filter(function(r) { return r.row === row; })[0];
+      if (!current || current.name !== dirText_(data.oldName)) return { ok: false, error: 'The list changed. Press Refresh and try again.' };
+    }
+    var taken = rows.some(function(r) { return r.row !== row && r.name.toLowerCase() === name.toLowerCase(); });
+    if (taken) return { ok: false, error: name + ' is already on the list.' };
+    var isNew = !row;
+    if (isNew) {
+      var lastName = 1;
+      rows.forEach(function(r) { if (r.name) lastName = r.row; });
+      row = lastName + 1;
+      if (row > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
+    }
+    var nameCell = sheet.getRange(row, 1, 1, 1);
+    nameCell.setNumberFormat('@');
+    nameCell.setValues([[name]]);
+    var contact = sheet.getRange(row, 3, 1, 3);
+    contact.setNumberFormat('@');
+    contact.setValues([[email, phone, address]]);
+    if (isNew) {
+      // keep the copy columns working for the new row
+      [[6, '=A' + row], [9, '=C' + row]].forEach(function(f) {
+        var cell = sheet.getRange(row, f[0], 1, 1);
+        if (!cell.getFormula() && !cell.getValue()) cell.setFormula(f[1]);
+      });
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, people: dirList_(sheet) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeStaffEntry(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = dirSheet_();
+    if (!sheet) return { ok: false, error: 'Register sheet not found' };
+    var row = Number(data.row) || 0;
+    var current = dirRows_(sheet).filter(function(r) { return r.row === row; })[0];
+    if (!current || !current.name || current.heading || current.name !== dirText_(data.name)) return { ok: false, error: 'The list changed. Press Refresh and try again.' };
+    // empty the person's cells; the row stays so the columns beside it keep their place
+    sheet.getRange(row, 1, 1, 5).clearContent();
+    SpreadsheetApp.flush();
+    return { ok: true, people: dirList_(sheet) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getRegisterNames() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
