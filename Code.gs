@@ -2376,7 +2376,7 @@ function adminRows_(sheet) {
   var out = [];
   for (var i = 0; i < v.length; i++) {
     var user = v[i][0] === '' || v[i][0] === null ? '' : v[i][0].toString().trim();
-    out.push({ row: i + 1, user: user, isHeader: i === 0 && user.toLowerCase() === 'username', super: /^super/i.test((v[i][2] || '').toString().trim()) });
+    out.push({ row: i + 1, user: user, isHeader: i === 0 && user.toLowerCase() === 'username', super: /^super/i.test((v[i][2] || '').toString().trim()), hr: /^hr$/i.test((v[i][2] || '').toString().trim()) });
   }
   return out;
 }
@@ -2399,12 +2399,54 @@ function cnSuperError_(token) {
   return null;
 }
 
+// Superusers, and users whose role is "HR", can open the HR tab.
+function cnIsHr_(token) {
+  if (!cnTokenValid_(token)) return false;
+  var user = cnTokenUser_(token);
+  var sheet = adminSheet_();
+  if (!user || !sheet) return false;
+  var rows = adminRows_(sheet);
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].user === user && !rows[i].isHeader) return rows[i].super || rows[i].hr;
+  }
+  return false;
+}
+
+function cnHrError_(token) {
+  if (!cnTokenValid_(token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  if (!cnIsHr_(token)) return { ok: false, error: 'HR_ONLY' };
+  return null;
+}
+
+// A superuser gives or takes away access to the HR tab.
+function setAdminHr(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var user = (data.username || '').toString().trim();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = adminSheet_();
+    var rows = adminRows_(sheet);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].user !== user || rows[i].isHeader) continue;
+      if (rows[i].super) return { ok: false, error: 'A superuser already has HR access.' };
+      sheet.getRange(rows[i].row, 3, 1, 1).setValues([[data.hr === true ? 'HR' : '']]);
+      SpreadsheetApp.flush();
+      return { ok: true, users: adminUserList_(data.token) };
+    }
+    return { ok: false, error: 'That user was not found.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function adminUserList_(token) {
   var me = cnTokenUser_(token);
   var users = [];
   adminRows_(adminSheet_()).forEach(function (r) {
     if (!r.user || r.isHeader) return;
-    users.push({ username: r.user, role: r.super ? 'Superuser' : 'Admin', me: r.user === me });
+    users.push({ username: r.user, role: r.super ? 'Superuser' : (r.hr ? 'HR' : 'Admin'), me: r.user === me });
   });
   return users;
 }
@@ -3461,7 +3503,31 @@ function saveAttendanceStaff(data) {
 }
 
 var IR_SHEET_NAME_ = 'Incident Report';
-var IR_HEADERS_ = ['Timestamp', 'Date', 'Reported By', 'Reported Individual', 'Subject of the Incident', 'Details of the Incident', 'Employee ID', 'Policy', 'IR NO', 'OFFENSE', 'ACTION', 'FILED BY'];
+var IR_HEADERS_ = ['Timestamp', 'Date', 'Reported By', 'Reported Individual', 'Subject of the Incident', 'Details of the Incident', 'Employee ID', 'Policy', 'IR NO', 'OFFENSE', 'ACTION', 'FILED BY', 'SERVED ON', 'SERVED BY', 'HR NOTE'];
+// An IR is voided this many months after the day it was served.
+var IR_VOID_MONTHS_ = 3;
+
+function irToday_() {
+  return Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd');
+}
+
+function irAddMonths_(key, months) {
+  var p = key.split('-');
+  var y = +p[0], m = +p[1] - 1 + months, d = +p[2];
+  var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+// '' when the IR has not been served
+function irServedKey_(v) {
+  if (!v) return '';
+  var key = formatDateKey_(v);
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : '';
+}
+
+function irWidth_(sheet, wanted) {
+  return sheet.getMaxColumns ? Math.min(wanted, sheet.getMaxColumns()) : wanted;
+}
 var IR_OFFENSES_ = ['1st', '2nd', '3rd', '4th'];
 
 function irSheet_(ss) {
@@ -3472,6 +3538,7 @@ function irSheet_(ss) {
     sheet.setFrozenRows(1);
     return sheet;
   }
+  if (sheet.getMaxColumns && sheet.getMaxColumns() < IR_HEADERS_.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), IR_HEADERS_.length - sheet.getMaxColumns());
   for (var c = 9; c <= IR_HEADERS_.length; c++) {
     if (!sheet.getRange(1, c).getValue()) sheet.getRange(1, c).setValue(IR_HEADERS_[c - 1]);
   }
@@ -3482,12 +3549,20 @@ function irRead_(sheet) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   var out = [];
-  sheet.getRange(2, 1, lastRow - 1, IR_HEADERS_.length).getValues().forEach(function(r) {
+  var today = irToday_();
+  sheet.getRange(2, 1, lastRow - 1, irWidth_(sheet, IR_HEADERS_.length)).getValues().forEach(function(r) {
     var irNo = r[8] ? r[8].toString() : '';
     if (!irNo) return;
     var s = function(v) { return v === null || v === undefined ? '' : v.toString(); };
+    var servedOn = irServedKey_(r[12]);
+    var voidOn = servedOn ? irAddMonths_(servedOn, IR_VOID_MONTHS_) : '';
     out.push({
       irNo: irNo,
+      servedOn: servedOn,
+      servedBy: s(r[13]),
+      hrNote: s(r[14]),
+      voidOn: voidOn,
+      voided: !!voidOn && today >= voidOn,
       staffId: s(r[6]).trim(),
       date: formatDateKey_(r[1]),
       reportedBy: s(r[2]),
@@ -3515,8 +3590,12 @@ function irCountsByStaff_(ss, staff) {
     var k = s.name.toString().toLowerCase().trim();
     if (!byName[k]) byName[k] = s.id;
   });
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, 9).getValues().forEach(function(r) {
+  var today = irToday_();
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, irWidth_(sheet, 13)).getValues().forEach(function(r) {
     if (!r[8]) return;
+    // a voided IR no longer counts against the person
+    var servedOn = irServedKey_(r[12]);
+    if (servedOn && today >= irAddMonths_(servedOn, IR_VOID_MONTHS_)) return;
     var id = r[6] ? r[6].toString().trim() : '';
     var hit = byId[id] ? id : byName[(r[3] === null || r[3] === undefined ? '' : r[3]).toString().toLowerCase().trim()];
     if (hit) counts[hit] = (counts[hit] || 0) + 1;
@@ -3524,7 +3603,61 @@ function irCountsByStaff_(ss, staff) {
   return counts;
 }
 
-// What an incident report says is for a superuser only.
+// ----- HR tab: every IR, whether it was served, and its 3-month countdown (superuser and HR users) -----
+function getHrIRs(token) {
+  var denied = cnHrError_(token);
+  if (denied) return denied;
+  var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(IR_SHEET_NAME_);
+  var items = sheet ? irRead_(sheet) : [];
+  items.reverse();
+  return { ok: true, today: irToday_(), months: IR_VOID_MONTHS_, items: items };
+}
+
+// Marks an IR served (or not served) and saves the HR note.
+function updateHrIR(data) {
+  data = data || {};
+  var denied = cnHrError_(data.token);
+  if (denied) return denied;
+  var irNo = (data.irNo || '').toString();
+  if (!irNo) return { ok: false, error: 'Choose the IR' };
+  var today = irToday_();
+  var servedOn = '';
+  if (data.served === true) {
+    servedOn = (data.servedOn || today).toString();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(servedOn) || isNaN(attDayNumber_(servedOn))) return { ok: false, error: 'Choose the date it was served' };
+    if (servedOn > today) return { ok: false, error: 'The served date cannot be in the future' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    var sheet = irSheet_(ss);
+    var last = sheet.getLastRow();
+    var numbers = last < 2 ? [] : sheet.getRange(2, 9, last - 1, 1).getValues();
+    var row = 0;
+    for (var i = 0; i < numbers.length; i++) {
+      if (String(numbers[i][0]) === irNo) { row = i + 2; break; }
+    }
+    if (!row) return { ok: false, error: 'That IR was not found. Please refresh.' };
+    if (data.served === true || data.served === false) {
+      var served = sheet.getRange(row, 13, 1, 2);
+      served.setNumberFormats([['@', '@']]);
+      served.setValues([[servedOn, servedOn ? cnTokenUser_(data.token) : '']]);
+    }
+    if (typeof data.note === 'string') {
+      var note = sheet.getRange(row, 15, 1, 1);
+      note.setNumberFormats([['@']]);
+      note.setValues([[data.note.trim().slice(0, 500)]]);
+    }
+    SpreadsheetApp.flush();
+    var item = irRead_(sheet).filter(function(r) { return r.irNo === irNo; })[0];
+    return { ok: true, item: item };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// What an incident report says is for a superuser only (the HR tab is also open to HR users).
 function getAttendanceIRs(token) {
   var denied = cnSuperError_(token);
   if (denied) return denied;
@@ -3568,8 +3701,8 @@ function saveAttendanceIR(data) {
     var irNo = prefix + ('00' + (seq + 1)).slice(-3);
     var row = sheet.getLastRow() + 1;
     var range = sheet.getRange(row, 1, 1, IR_HEADERS_.length);
-    range.setNumberFormats([['General', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']]);
-    range.setValues([[new Date(), date, reportedBy, person.name, subject, details, person.id, policy, irNo, offense, action, cnTokenUser_(data.token)]]);
+    range.setNumberFormats([['General', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']]);
+    range.setValues([[new Date(), date, reportedBy, person.name, subject, details, person.id, policy, irNo, offense, action, cnTokenUser_(data.token), '', '', '']]);
     return { ok: true, irNo: irNo, employee: person.name };
   } finally {
     lock.releaseLock();

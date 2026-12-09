@@ -218,6 +218,7 @@
     .admin-user-name{ flex:1 1 auto; font-weight:700; word-break:break-all; }
     .admin-user-role{ flex:0 0 auto; font-size:11.5px; color:#6b7280; text-transform:uppercase; letter-spacing:0.4px; }
     .admin-user-row button{ flex:0 0 auto; border:1px solid #fca5a5; background:#fff; color:#dc2626; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .admin-user-row button.admin-hr-btn{ border-color:#0e7490; color:#0e7490; }
     .admin-user-add{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .admin-user-add input{ flex:1 1 150px; min-width:0; margin:0; }
     .admin-user-add .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 18px; }
@@ -1373,6 +1374,41 @@
     .att-t-grace{ background:#fef08a; color:#854d0e; }
     .att-t-late{ background:#fecaca; color:#b91c1c; font-weight:800; }
     .att-t-missed{ background:#fb923c; color:#431407; font-weight:800; }
+    .hr-tiles{ display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-bottom:10px; }
+    .hr-tile{ border:1px solid #e5e7eb; border-top:5px solid #0e7490; background:#fff; border-radius:12px; padding:8px; font-size:11.5px; font-weight:600; color:#4b5563; cursor:pointer; }
+    .hr-tile strong{ display:block; font-size:24px; color:#111827; }
+    .hr-tile.active{ background:#ecfeff; border-color:#0e7490; }
+    .hr-tile-serve{ border-top-color:#dc2626; }
+    .hr-tile-active{ border-top-color:#f59e0b; }
+    .hr-tile-soon{ border-top-color:#16a34a; }
+    .hr-tile-voided{ border-top-color:#64748b; }
+    .hr-person{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:12px; margin:10px 0; }
+    .hr-person-head{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:12px; color:#6b7280; }
+    .hr-person-head strong{ font-size:14.5px; color:#111827; }
+    .hr-repeat{ margin-top:6px; font-size:12px; font-weight:700; color:#b91c1c; }
+    .hr-ir{ margin-top:10px; border:1px solid #e5e7eb; border-left:5px solid #dc2626; border-radius:10px; padding:10px; }
+    .hr-ir.hr-active{ border-left-color:#f59e0b; }
+    .hr-ir.hr-voided{ border-left-color:#64748b; background:#f8fafc; }
+    .hr-ir-top{ display:flex; justify-content:space-between; gap:8px; align-items:flex-start; font-size:13.5px; color:#111827; }
+    .hr-badge{ flex:0 0 auto; font-size:10.5px; font-weight:800; text-transform:uppercase; border-radius:999px; padding:3px 9px; background:#fee2e2; color:#b91c1c; }
+    .hr-active .hr-badge{ background:#fef3c7; color:#92400e; }
+    .hr-voided .hr-badge{ background:#e2e8f0; color:#475569; }
+    .hr-ir-meta{ margin-top:4px; font-size:11.5px; color:#6b7280; line-height:1.5; }
+    .hr-count{ margin-top:6px; font-size:12.5px; color:#374151; }
+    .hr-bar{ margin-top:5px; height:7px; background:#e5e7eb; border-radius:999px; overflow:hidden; }
+    .hr-bar i{ display:block; height:100%; background:#f59e0b; }
+    .hr-voided .hr-bar i{ background:#64748b; }
+    .hr-ir-actions, .hr-note{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+    .hr-served{ display:flex; align-items:center; gap:6px; font-weight:800; font-size:13px; cursor:pointer; }
+    .hr-served input{ width:20px; height:20px; margin:0; }
+    .hr-ir-actions input[type="date"]{ width:auto; margin:0; padding:6px 8px; }
+    .hr-note input{ flex:1 1 200px; min-width:0; margin:0; padding:7px 9px; font-size:12.5px; }
+    @media print{
+      body.hr-printing *{ visibility:hidden !important; }
+      body.hr-printing #hrDoc, body.hr-printing #hrDoc *{ visibility:visible !important; }
+      body.hr-printing #hrDoc{ position:absolute !important; left:0; top:0; width:100%; border:none; padding:0; }
+    }
+    .hr-ir-actions .ir-btn, .hr-note .ir-btn{ flex:0 0 auto; width:auto; margin:0; padding:7px 14px; }
     table.att td.att-ir{ background:#fdf2f8; color:#9d174d; font-weight:800; min-width:52px; font-size:14px; }
     table.att td.att-ir button{ border:none; background:none; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; padding:0 6px; }
     table.att td.att-miss{ background:#fff7ed; color:#c2410c; font-weight:800; min-width:70px; font-size:14px; }
@@ -1867,7 +1903,8 @@
       <a class="tab-btn" data-tab="reqlink" href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">REQUEST</a>
       <button class="tab-btn" data-tab="endorsement" onclick="switchTab('endorsement')">ENDORSE</button>
       <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Attendance</button>
-      <button class="tab-btn" data-tab="hr" onclick="switchTab('hr')">HR</button>
+      <button class="tab-btn" data-tab="hr" onclick="switchTab('hr')">Applicant</button>
+      <button class="tab-btn" data-tab="hrir" onclick="switchTab('hrir')">HR</button>
       <button class="tab-btn" data-tab="policy" onclick="switchTab('policy')">Policy</button>
       <button class="tab-btn" data-tab="yakap" onclick="switchTab('yakap')">YAKAP</button>
       <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Philhealth</button>
@@ -2792,6 +2829,43 @@
     </div>
 
     <!-- HR TAB -->
+    <div class="tab-panel" id="tab-hrir">
+
+      <div class="section-label" style="margin-top:0;">HR - Incident Reports</div>
+
+      <div id="hrLoginCard" class="form-card">
+        <div class="section-label" style="margin-top:0;">HR Login</div>
+        <div class="desc" style="padding:0 4px 8px;">For the superuser and HR users.</div>
+        <div class="field-label">Username</div>
+        <input type="text" id="hrLoginUser" autocomplete="off">
+        <div class="field-label">Password</div>
+        <input type="password" id="hrLoginPass" autocomplete="off">
+        <button class="submit-btn" id="hrLoginBtn" type="button" onclick="hrLogin_()">Login</button>
+        <div class="status-msg" id="hrLoginMsg"></div>
+      </div>
+
+      <div id="hrNoAccess" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">No HR access</div>
+        <div class="desc" style="padding:0 4px;">This login cannot open the HR records. Ask the superuser to give you HR access. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+      </div>
+
+      <div id="hrMain" style="display:none;">
+        <div class="desc" style="padding:0 4px 8px;">Tick <strong>Served</strong> once the staff member has received the IR. A 3-month countdown starts from that date; when it ends the IR is <strong>voided</strong> and no longer counts on their record. <a href="#" onclick="hrLoad_(); return false;">Refresh</a> &middot; <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
+        <div id="hrTiles" class="hr-tiles"></div>
+        <input type="text" id="hrSearch" autocomplete="off" placeholder="Search a name or IR number" oninput="hrRenderList_()">
+        <div class="status-msg" id="hrMsg"></div>
+        <div id="hrList"></div>
+        <div id="hrDocWrap" style="display:none; margin-top:14px;">
+          <div id="hrDoc" class="ir-doc"></div>
+          <div class="ir-actions">
+            <button type="button" class="ir-btn primary" onclick="hrPrint_()">Print / Save as PDF</button>
+            <button type="button" class="ir-btn" onclick="hrCloseDoc_()">Close</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
     <div class="tab-panel" id="tab-hr">
 
       <div class="tabs" id="hrSubTabs">
@@ -3081,6 +3155,9 @@
       if(tab === 'request'){
         loadSupplyStats();
         if(!supplyRequestsLoaded) loadSupplyRequests();
+      }
+      if(tab === 'hrir'){
+        hrOpen_();
       }
       if(tab === 'hr' && !hrApplicantsLoaded){
         loadHrApplicants();
@@ -8371,7 +8448,7 @@ function roomsSaveAllFacilityFlags_(){
       var p = irPerson_(), pol = irSelectedPolicy_();
       if(!p || !pol){ irOnOffense_(); return; }
       var label = irPolicyLabel_(pol);
-      var n = irHistory.filter(function(r){ return r.employee === p.name && r.policy === label; }).length + 1;
+      var n = irHistory.filter(function(r){ return r.employee === p.name && r.policy === label && !r.voided; }).length + 1;
       document.getElementById('irOffense').value = ['1st', '2nd', '3rd', '4th'][Math.min(n, 4) - 1];
       irOnOffense_();
     }
@@ -8475,7 +8552,7 @@ function roomsSaveAllFacilityFlags_(){
       irHistory.forEach(function(r, i){
         if(f && !(r.staffId ? r.staffId === f.id : r.employee.toLowerCase().trim() === f.name.toLowerCase().trim())) return;
         rows.push('<div class="ir-row"><div class="ir-row-main"><strong>' + escapeHtml_(r.employee) + '</strong> - ' + escapeHtml_(r.subject) +
-          '<div class="ir-row-meta">' + escapeHtml_(r.irNo) + ' - ' + escapeHtml_(irLongDate_(r.date)) + ' - ' + escapeHtml_(r.offense) + ' offense</div></div>' +
+          '<div class="ir-row-meta">' + escapeHtml_(r.irNo) + ' - ' + escapeHtml_(irLongDate_(r.date)) + ' - ' + escapeHtml_(r.offense) + ' offense' + (r.voided ? ' - VOIDED' : '') + '</div></div>' +
           '<button type="button" data-ir="' + i + '">View / Print</button></div>');
       });
       var note = f ? '<div class="desc" style="padding:0 4px 8px;">Showing the IRs of <strong>' + escapeHtml_(f.name) + '</strong>. <a href="#" onclick="irShowAll_(); return false;">Show all</a></div>' : '';
@@ -8487,6 +8564,260 @@ function roomsSaveAllFacilityFlags_(){
       irFilter = null;
       irRenderHistory_();
     }
+
+    // ===== HR TAB: IRs by staff, served tick and 3-month countdown (superuser and HR users) =====
+    var hrData = null;
+    var hrBusy = false;
+    var hrDenied = false;
+    var hrFilter = 'serve';
+
+    function hrLogin_(){
+      adminLogin_({ user: 'hrLoginUser', pass: 'hrLoginPass', msg: 'hrLoginMsg', btn: 'hrLoginBtn' }, function(){ hrOpen_(); });
+    }
+
+    function hrMsg_(text, cls){
+      var el = document.getElementById('hrMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function hrShow_(){
+      var logged = cnHasToken_();
+      document.getElementById('hrLoginCard').style.display = logged ? 'none' : 'block';
+      document.getElementById('hrNoAccess').style.display = logged && hrDenied ? 'block' : 'none';
+      document.getElementById('hrMain').style.display = logged && !hrDenied ? 'block' : 'none';
+    }
+
+    // These records are sensitive: wipe them from the page when the session ends.
+    function hrApplyAuth_(){
+      if(!document.getElementById('hrMain')) return;
+      if(!cnHasToken_()){
+        hrData = null; hrDenied = false;
+        document.getElementById('hrList').innerHTML = '';
+        document.getElementById('hrTiles').innerHTML = '';
+        hrCloseDoc_();
+      }
+      hrShow_();
+      if(cnHasToken_() && !hrData && !hrDenied && document.getElementById('tab-hrir').classList.contains('active')) hrLoad_();
+    }
+
+    function hrOpen_(){
+      cnAuthReady.then(function(){
+        hrDenied = false;
+        hrShow_();
+        if(cnHasToken_()) hrLoad_();
+      });
+    }
+
+    function hrLoad_(){
+      if(!cnHasToken_() || hrBusy) return;
+      hrBusy = true;
+      var token = cnToken;
+      if(!hrData) document.getElementById('hrList').innerHTML = '<div class="desc" style="padding:0 4px;">Loading incident reports...</div>';
+      if(!irPolicies.length){
+        // the printed report quotes the policy text
+        cnRun_('getPolicyList', {}, 60000).then(function(list){
+          if(!irPolicies.length){
+            irPolicies = (list || []).filter(function(p){ return p && (p.title || p.memo); });
+            irPolicies.sort(function(a, b){ var x = irPolicyLabel_(a), y = irPolicyLabel_(b); return x < y ? -1 : (x > y ? 1 : 0); });
+          }
+        }).catch(function(){});
+      }
+      cnRun_('getHrIRs', token, 60000).then(function(res){
+        hrBusy = false;
+        if(token !== cnToken || !cnHasToken_()) return;
+        if(res && res.error === 'HR_ONLY'){ hrData = null; hrDenied = true; hrShow_(); return; }
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not load');
+        hrData = res;
+        hrDenied = false;
+        hrShow_();
+        hrRender_();
+      }).catch(function(err){
+        hrBusy = false;
+        hrFail_(err, 'Could not load the incident reports. Check your connection.');
+      });
+    }
+
+    function hrFail_(err, fallback){
+      if(err && err.code === 'LOGIN_REQUIRED'){
+        cnClearToken_();
+        cnApplyAuth_();
+        var m = document.getElementById('hrLoginMsg');
+        m.textContent = 'Your session expired. Please log in again.';
+        m.className = 'status-msg error';
+        return;
+      }
+      hrMsg_(fallback, 'error');
+      if(!hrData) document.getElementById('hrList').innerHTML = '';
+    }
+
+    function hrStatus_(r){
+      return r.voided ? 'voided' : (r.servedOn ? 'active' : 'serve');
+    }
+
+    function hrDays_(from, to){
+      return attDayNum_(to) - attDayNum_(from);
+    }
+
+    function hrSoon_(r){
+      return hrStatus_(r) === 'active' && hrDays_(hrData.today, r.voidOn) <= 30;
+    }
+
+    function hrMatches_(r, filter){
+      if(filter === 'all') return true;
+      if(filter === 'soon') return hrSoon_(r);
+      return hrStatus_(r) === filter;
+    }
+
+    function hrKey_(r){
+      return r.employee.toLowerCase().trim();
+    }
+
+    function hrRender_(){
+      if(!hrData) return;
+      var tiles = [['serve', 'To be served'], ['active', 'Served, counting down'], ['soon', 'Voiding within 30 days'], ['voided', 'Voided'], ['all', 'All IRs']];
+      document.getElementById('hrTiles').innerHTML = tiles.map(function(t){
+        var n = hrData.items.filter(function(r){ return hrMatches_(r, t[0]); }).length;
+        return '<button type="button" class="hr-tile hr-tile-' + t[0] + (hrFilter === t[0] ? ' active' : '') + '" data-hrfilter="' + t[0] + '"><strong>' + n + '</strong>' + t[1] + '</button>';
+      }).join('');
+      hrRenderList_();
+    }
+
+    function hrRenderList_(){
+      if(!hrData) return;
+      var q = document.getElementById('hrSearch').value.toLowerCase().trim();
+      var people = {}, order = [];
+      hrData.items.forEach(function(r){
+        var k = hrKey_(r);
+        if(!people[k]){ people[k] = { name: r.employee, all: [], shown: [] }; order.push(k); }
+        people[k].all.push(r);
+        if(hrMatches_(r, hrFilter) && (!q || (r.employee + ' ' + r.irNo).toLowerCase().indexOf(q) !== -1)) people[k].shown.push(r);
+      });
+      order = order.filter(function(k){ return people[k].shown.length; });
+      order.sort(function(a, b){
+        var open = function(k){ return people[k].all.filter(function(r){ return hrStatus_(r) === 'serve'; }).length; };
+        return (open(b) - open(a)) || (a < b ? -1 : (a > b ? 1 : 0));
+      });
+      var html = order.map(function(k){
+        var p = people[k];
+        var count = function(s){ return p.all.filter(function(r){ return hrStatus_(r) === s; }).length; };
+        var live = p.all.filter(function(r){ return !r.voided; });
+        var repeat = {};
+        live.forEach(function(r){ repeat[r.policy] = (repeat[r.policy] || 0) + 1; });
+        var again = Object.keys(repeat).filter(function(x){ return repeat[x] > 1; });
+        var h = '<div class="hr-person"><div class="hr-person-head"><strong>' + escapeHtml_(p.name) + '</strong><span>' +
+          live.length + ' on record &middot; ' + count('serve') + ' to be served &middot; ' + count('active') + ' counting down &middot; ' + count('voided') + ' voided</span></div>';
+        if(again.length) h += '<div class="hr-repeat">Repeat violation: ' + again.map(function(x){ return escapeHtml_(x) + ' (' + repeat[x] + 'x)'; }).join('; ') + '</div>';
+        return h + p.shown.map(hrIrHtml_).join('') + '</div>';
+      }).join('');
+      document.getElementById('hrList').innerHTML = html || '<div class="desc" style="padding:10px 4px;">' + (hrData.items.length ? 'Nothing in this list.' : 'No incident report has been filed yet.') + '</div>';
+    }
+
+    function hrIrHtml_(r){
+      var st = hrStatus_(r), today = hrData.today;
+      var badge = st === 'voided' ? 'Voided' : (st === 'active' ? 'Served' : 'To be served');
+      var no = escapeHtml_(r.irNo);
+      var h = '<div class="hr-ir hr-' + st + '" data-no="' + no + '"><div class="hr-ir-top"><strong>' + escapeHtml_(r.subject) + '</strong><span class="hr-badge">' + badge + '</span></div>';
+      h += '<div class="hr-ir-meta">' + no + ' &middot; Incident ' + escapeHtml_(irLongDate_(r.date)) + ' &middot; ' + escapeHtml_(r.offense) + ' offense' + (r.action ? ' &middot; ' + escapeHtml_(r.action) : '') +
+        '<br>' + escapeHtml_(r.policy) + '<br>Reported by ' + escapeHtml_(r.reportedBy) + '</div>';
+      if(st === 'serve'){
+        var age = /^\d{4}-\d{2}-\d{2}$/.test(r.prepared || '') ? Math.max(0, hrDays_(r.prepared, today)) : null;
+        h += '<div class="hr-count">Not served yet' + (age === null ? '' : ' - filed ' + (age === 0 ? 'today' : age + ' day' + (age === 1 ? '' : 's') + ' ago')) + '. The countdown starts when it is served.</div>';
+      } else {
+        var total = Math.max(1, hrDays_(r.servedOn, r.voidOn));
+        var left = Math.max(0, hrDays_(today, r.voidOn));
+        h += '<div class="hr-count">Served ' + escapeHtml_(irLongDate_(r.servedOn)) + (r.servedBy ? ' (marked by ' + escapeHtml_(r.servedBy) + ')' : '') + '. ' +
+          (st === 'voided' ? '<strong>Voided on ' + escapeHtml_(irLongDate_(r.voidOn)) + '.</strong>' : '<strong>' + left + ' day' + (left === 1 ? '' : 's') + ' left</strong> - voids on ' + escapeHtml_(irLongDate_(r.voidOn)) + '.') + '</div>';
+        h += '<div class="hr-bar"><i style="width:' + Math.min(100, Math.round((total - left) / total * 100)) + '%"></i></div>';
+      }
+      h += '<div class="hr-ir-actions"><label class="hr-served"><input type="checkbox" data-hract="served"' + (r.servedOn ? ' checked' : '') + '> Served</label>';
+      h += '<input type="date" data-hract="date" aria-label="Date served" max="' + today + '" value="' + (r.servedOn || today) + '">';
+      h += '<button type="button" class="ir-btn" data-hract="view">View / Print</button></div>';
+      h += '<div class="hr-note"><input type="text" maxlength="500" data-hract="note" aria-label="HR note" placeholder="HR note, e.g. explanation received, refused to sign" value="' + escapeHtml_(r.hrNote) + '"><button type="button" class="ir-btn" data-hract="savenote">Save note</button></div>';
+      return h + '</div>';
+    }
+
+    function hrItem_(no){
+      return hrData ? hrData.items.filter(function(r){ return r.irNo === no; })[0] : null;
+    }
+
+    function hrUpdate_(payload, okText){
+      payload.token = cnToken;
+      hrMsg_('Saving...', '');
+      cnRun_('updateHrIR', payload, 30000).then(function(res){
+        if(!cnHasToken_() || !hrData) return;
+        if(res && res.error === 'HR_ONLY'){ hrData = null; hrDenied = true; hrShow_(); return; }
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        hrData.items = hrData.items.map(function(r){ return r.irNo === res.item.irNo ? res.item : r; });
+        hrRender_();
+        hrMsg_(okText, 'success');
+      }).catch(function(err){
+        hrRender_();
+        hrFail_(err, (err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save. Check your connection and try again.');
+      });
+    }
+
+    function hrView_(r){
+      irShowDoc_(r);
+      var doc = document.getElementById('hrDoc');
+      doc.innerHTML = document.getElementById('irPreview').innerHTML;
+      document.getElementById('irPreviewWrap').style.display = 'none';
+      var status = r.voided ? 'Voided on ' + irLongDate_(r.voidOn) : (r.servedOn ? 'Served on ' + irLongDate_(r.servedOn) + ', voids on ' + irLongDate_(r.voidOn) : 'Not yet served');
+      doc.insertAdjacentHTML('beforeend', '<div class="ir-h">HR record</div><div class="ir-box">' + escapeHtml_(status) + (r.hrNote ? '\n' + escapeHtml_(r.hrNote) : '') + '</div>');
+      document.getElementById('hrDocWrap').style.display = 'block';
+      document.getElementById('hrDocWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function hrCloseDoc_(){
+      var w = document.getElementById('hrDocWrap');
+      if(!w) return;
+      w.style.display = 'none';
+      document.getElementById('hrDoc').innerHTML = '';
+    }
+
+    function hrPrint_(){
+      document.body.classList.add('hr-printing');
+      var done = function(){ document.body.classList.remove('hr-printing'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 1500);
+    }
+
+    (function hrBoot_(){
+      document.getElementById('hrTiles').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('[data-hrfilter]');
+        if(!b) return;
+        hrFilter = b.getAttribute('data-hrfilter');
+        hrMsg_('');
+        hrRender_();
+      });
+      var list = document.getElementById('hrList');
+      list.addEventListener('change', function(e){
+        var act = e.target.getAttribute('data-hract');
+        if(act !== 'served' && act !== 'date') return;
+        var row = e.target.closest('.hr-ir');
+        var r = hrItem_(row.getAttribute('data-no'));
+        if(!r || !cnHasToken_()) return;
+        var box = row.querySelector('[data-hract="served"]');
+        var date = row.querySelector('[data-hract="date"]').value;
+        if(act === 'date' && !box.checked) return;
+        if(!box.checked){
+          if(!confirm('Mark ' + r.irNo + ' as NOT served? Its 3-month countdown is removed.')){ box.checked = true; return; }
+          hrUpdate_({ irNo: r.irNo, served: false }, r.irNo + ' is marked not served.');
+          return;
+        }
+        hrUpdate_({ irNo: r.irNo, served: true, servedOn: date }, r.irNo + ' is marked served. The 3-month countdown has started.');
+      });
+      list.addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-hract]');
+        if(!b || !cnHasToken_()) return;
+        var row = b.closest('.hr-ir');
+        var r = hrItem_(row.getAttribute('data-no'));
+        if(!r) return;
+        if(b.getAttribute('data-hract') === 'view') hrView_(r);
+        else hrUpdate_({ irNo: r.irNo, note: row.querySelector('[data-hract="note"]').value }, 'Note saved for ' + r.irNo + '.');
+      });
+    })();
 
     function irLoadHistory_(){
       var box = document.getElementById('irList');
@@ -8839,6 +9170,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function adminApplyAuth_(){
+      hrApplyAuth_();
       var admin = cnHasToken_(), sup = cnIsSuper_();
       var card = document.getElementById('adminLoginCard');
       if(!card) return;
@@ -8869,6 +9201,7 @@ function roomsSaveAllFacilityFlags_(){
       box.innerHTML = adminUsers.map(function(u){
         var removable = !u.me && u.role !== 'Superuser';
         return '<div class="admin-user-row"><span class="admin-user-name">' + escapeHtml_(u.username) + (u.me ? ' (you)' : '') + '</span><span class="admin-user-role">' + escapeHtml_(u.role) + '</span>' +
+          (u.role !== 'Superuser' ? '<button type="button" class="admin-hr-btn" data-hr="' + escapeHtml_(u.username) + '" data-give="' + (u.role === 'HR' ? '' : '1') + '">' + (u.role === 'HR' ? 'Remove HR access' : 'Give HR access') + '</button>' : '') +
           (removable ? '<button type="button" data-remove="' + escapeHtml_(u.username) + '">Remove</button>' : '') + '</div>';
       }).join('') || '<div class="desc" style="padding:0 4px;">No admin users.</div>';
     }
@@ -8911,6 +9244,16 @@ function roomsSaveAllFacilityFlags_(){
         document.getElementById('adminNewPass').value = '';
         adminUsersMsg_('Added "' + user + '". They can log in as admin now.', 'success');
       }).catch(function(err){ btn.disabled = false; adminUsersFail_(err, 'Could not add the user. Check your connection and try again.'); });
+    }
+
+    function adminUserHr_(user, give){
+      adminUsersMsg_('Saving...', '');
+      cnRun_('setAdminHr', { token: cnToken, username: user, hr: give }, 30000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        adminUsers = res.users;
+        adminUsersRender_();
+        adminUsersMsg_(give ? '"' + user + '" can open the HR tab now.' : '"' + user + '" can no longer open the HR tab.', 'success');
+      }).catch(function(err){ adminUsersFail_(err, 'Could not save. Check your connection and try again.'); });
     }
 
     function adminUserRemove_(user){
@@ -9013,6 +9356,8 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('adminUserList').addEventListener('click', function(e){
         var b = e.target.closest && e.target.closest('button[data-remove]');
         if(b) adminUserRemove_(b.getAttribute('data-remove'));
+        var hr = e.target.closest && e.target.closest('button[data-hr]');
+        if(hr) adminUserHr_(hr.getAttribute('data-hr'), !!hr.getAttribute('data-give'));
       });
       cnAuthReady.then(function(){ adminApplyAuth_(); });
     })();
