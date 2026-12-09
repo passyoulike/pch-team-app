@@ -1172,6 +1172,10 @@
     .census-tile.room-count.room-st-maintenance{ border-top-color:#64748B; }
     .weng-card{ flex:1 1 100%; background:#fff; border:1px solid #e5e7eb; border-left:6px solid #0e7490; border-radius:14px; padding:12px 14px; }
     .weng-card.weng-open{ border-left-color:#DC2626; background:#fef2f2; }
+    .census-alerts{ flex:1 1 100%; display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; }
+    .census-alerts > .weng-card{ flex:1 1 260px; min-width:0; text-align:left; }
+    .weng-card.warden-card{ border-left-color:#F59E0B; background:#fffbeb; }
+    .warden-card .weng-count{ color:#b45309; }
     .weng-head{ display:flex; justify-content:space-between; align-items:center; gap:12px; }
     .weng-title{ font-size:15px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:#111827; }
     .weng-sub{ font-size:11.5px; color:#6b7280; }
@@ -5746,6 +5750,20 @@ function roomsSaveAllFacilityFlags_(){
       return h + '</div>';
     }
 
+    // Rooms waiting to be cleaned, so the wardmen know where to go. Hidden when there are none.
+    function wardmenAlertHtml_(rooms){
+      var list = rooms.filter(function(r){ return roomStatusName_(r.status) === 'For Cleaning'; });
+      if(!list.length) return '';
+      return '<div class="weng-card warden-card" role="alert"><div class="weng-head"><div><div class="weng-title">&#128276; Alert Wardmen</div><div class="weng-sub">Go to room - for cleaning</div></div><div class="weng-count">' + list.length + '</div></div>' +
+        '<ul>' + list.map(function(r){ return '<li><strong>' + escapeHtml_(r.type.trim() + ' - ' + r.bed) + '</strong></li>'; }).join('') + '</ul></div>';
+    }
+
+    // The alert boxes sit side by side.
+    function censusAlertsHtml_(rooms){
+      var boxes = airconReportsHtml_(rooms) + wardmenAlertHtml_(rooms);
+      return boxes ? '<div class="census-alerts">' + boxes + '</div>' : '';
+    }
+
     function airconReportsOpen_(){
       switchTab('rooms');
       switchCensusSubTab('Aircon');
@@ -5759,7 +5777,7 @@ function roomsSaveAllFacilityFlags_(){
       return tiles + '<div class="census-tile"><div class="census-count">' + rooms.length + '</div><div class="census-label">Total Rooms</div></div>' +
         '<div class="room-legend">' + roomStatusList_().map(function(x){
           return '<div><i class="room-st-' + x.key + '"></i><span><strong>' + x.name + '</strong>' + x.note + '</span></div>';
-        }).join('') + '</div>' + airconReportsHtml_(rooms);
+        }).join('') + '</div>' + censusAlertsHtml_(rooms);
     }
 
     function buildStatusOptionsHtml(current){
