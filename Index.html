@@ -1918,7 +1918,6 @@
       <button class="tab-btn active" data-tab="rooms" onclick="switchTab('rooms')">Census</button>
       <button class="tab-btn" data-tab="home" onclick="switchTab('home')">Links</button>
       <button class="tab-btn" data-tab="request" onclick="switchTab('request')">TICKET</button>
-      <a class="tab-btn" data-tab="reqlink" href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">REQUEST</a>
       <button class="tab-btn" data-tab="endorsement" onclick="switchTab('endorsement')">ENDORSE</button>
       <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Attendance</button>
       <button class="tab-btn" data-tab="hr" onclick="switchTab('hr')">Applicant</button>
@@ -1949,6 +1948,16 @@
         <div class="body">
           <a href="<?= payrollUrl ?>" target="_blank">Payroll</a>
           <div class="desc">View your payroll information and submit payroll-related requests.</div>
+        </div>
+        <div class="arrow">&rsaquo;</div>
+      </div>
+
+      <!-- REQUEST STOCKS -->
+      <div class="card">
+        <div class="icon">&#128230;</div>
+        <div class="body">
+          <a href="https://requeststocks.kesug.com/" target="_blank" rel="noopener">Request</a>
+          <div class="desc">Request supplies and stocks.</div>
         </div>
         <div class="arrow">&rsaquo;</div>
       </div>
@@ -9118,12 +9127,15 @@ function roomsSaveAllFacilityFlags_(){
       var list = Array.prototype.filter.call(document.querySelectorAll('#mainTabs .tab-btn'), function(b){
         return b.getAttribute('data-tab') !== 'admin';
       });
-      function rank(b){
-        var s = tabSettings[b.getAttribute('data-tab')];
-        return s && typeof s.pos === 'number' ? s.pos : Number(b.getAttribute('data-index')) + 0.5;
-      }
+      var rank = {}, last = -1;
+      list.slice().sort(function(a, b){ return a.getAttribute('data-index') - b.getAttribute('data-index'); }).forEach(function(b){
+        var key = b.getAttribute('data-tab');
+        var s = tabSettings[key];
+        last = s && typeof s.pos === 'number' ? s.pos : last + 0.01;
+        rank[key] = last;
+      });
       return list.sort(function(a, b){
-        return (rank(a) - rank(b)) || (a.getAttribute('data-index') - b.getAttribute('data-index'));
+        return (rank[a.getAttribute('data-tab')] - rank[b.getAttribute('data-tab')]) || (a.getAttribute('data-index') - b.getAttribute('data-index'));
       });
     }
 
