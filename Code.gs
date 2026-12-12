@@ -3173,10 +3173,8 @@ function saveChiefNurseQuestions(data) {
 var ATT_STAFF_SHEET_ = 'Attendance Staff';
 var ATT_MARKS_SHEET_ = 'Attendance Marks';
 var ATT_START_ = '2026-12-01';
-var ATT_PERIOD_DAYS_ = 15;
-// November 2026, before the 15-day periods began, is one block of 30 days.
+// Each attendance period is a whole calendar month; the first one is November 2026.
 var ATT_NOV_ = '2026-11-01';
-var ATT_NOV_DAYS_ = 30;
 var ATT_MARKS_ = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
 
 function attDayNumber_(key) {
@@ -3350,9 +3348,8 @@ function attHasLate_(day) {
 function getAttendance(opts) {
   opts = opts || {};
   var start = (opts.start || ATT_START_).toString();
-  var isNov = start === ATT_NOV_;
-  if (!isNov && (!attValidDate_(start) || start < ATT_START_ || (attDayNumber_(start) - attDayNumber_(ATT_START_)) % ATT_PERIOD_DAYS_ !== 0)) start = ATT_START_;
-  var days = isNov ? ATT_NOV_DAYS_ : ATT_PERIOD_DAYS_;
+  if (!attValidDate_(start) || start.slice(8) !== '01') start = ATT_START_;
+  var days = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7), 0)).getUTCDate();
   var first = attDayNumber_(start);
   var dates = [];
   for (var i = 0; i < days; i++) dates.push(attDateKey_(first + i));

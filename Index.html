@@ -2762,7 +2762,7 @@
       <div class="att-subtab active" id="attsub-monitor">
 
       <div class="section-label" style="margin-top:0;">Attendance Monitoring</div>
-      <div class="desc" style="padding:0 4px 6px;">November 2026 is one 30-day list; from Dec 1, 2026 dates run in 15-day periods. Absences, Late and Reliever count the dates shown; "total" is everything since Nov 1.</div>
+      <div class="desc" style="padding:0 4px 6px;">Each period is a whole month, starting November 2026. Absences, Late and Reliever count the month shown; "total" is everything since Nov 1.</div>
 
       <div class="att-controls">
         <span class="field-label" style="margin:0;">Period</span>
@@ -7740,8 +7740,8 @@ function roomsSaveAllFacilityFlags_(){
 
     // ===== ATTENDANCE MONITORING (everyone views; admins mark) =====
     var ATT_START = '2026-12-01';
-    var ATT_DAYS = 15;
-    var ATT_NOV = '2026-11-01'; // November is one 30-day block, before the 15-day periods
+    var ATT_DAYS = 15; // no longer sets the periods
+    var ATT_NOV = '2026-11-01'; // first month on the list; each period is a whole month
     var ATT_MARKS = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
     var attStart = '';
     var attData = null;
@@ -7752,24 +7752,28 @@ function roomsSaveAllFacilityFlags_(){
     function attKey_(n){ var d = new Date(n * 86400000); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
     function attFmt_(key, opts){ var o = { timeZone: 'UTC' }; for(var k in opts) o[k] = opts[k]; return new Date(attDayNum_(key) * 86400000).toLocaleDateString('en-US', o); }
 
+    // the first day of the month that is n months after November 2026
+    function attMonthKey_(n){
+      return new Date(Date.UTC(2026, 10 + n, 1)).toISOString().slice(0, 10);
+    }
     function attCurrentIndex_(){
-      return Math.max(0, Math.floor((attDayNum_(cnToday_()) - attDayNum_(ATT_START)) / ATT_DAYS));
+      var t = cnToday_();
+      return Math.max(0, (Number(t.slice(0, 4)) - 2026) * 12 + Number(t.slice(5, 7)) - 11);
     }
-
+    function attCurrentStart_(){
+      return attMonthKey_(attCurrentIndex_());
+    }
     function attPeriodLabel_(startKey){
-      var endKey = attKey_(attDayNum_(startKey) + (startKey === ATT_NOV ? 30 : ATT_DAYS) - 1);
-      var sameYear = startKey.slice(0, 4) === endKey.slice(0, 4);
-      var first = attFmt_(startKey, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-      return first + ' - ' + attFmt_(endKey, { month: 'short', day: 'numeric', year: 'numeric' });
+      var last = new Date(Date.UTC(Number(startKey.slice(0, 4)), Number(startKey.slice(5, 7)), 0)).toISOString().slice(0, 10);
+      return attFmt_(startKey, { month: 'short', day: 'numeric' }) + ' - ' + attFmt_(last, { month: 'short', day: 'numeric', year: 'numeric' });
     }
-
     function attFillPeriods_(){
       var idx = attCurrentIndex_();
       var count = Math.max(idx + 7, 12);
-      var h = '<option value="' + ATT_NOV + '">' + attPeriodLabel_(ATT_NOV) + '</option>';
+      var h = '';
       for(var i = 0; i < count; i++){
-        var key = attKey_(attDayNum_(ATT_START) + i * ATT_DAYS);
-        h += '<option value="' + key + '">' + attPeriodLabel_(key) + (i === idx && cnToday_() >= ATT_START ? '  (current)' : '') + '</option>';
+        var key = attMonthKey_(i);
+        h += '<option value="' + key + '">' + attPeriodLabel_(key) + (i === idx && cnToday_() >= ATT_NOV ? '  (current)' : '') + '</option>';
       }
       var sel = document.getElementById('attPeriod');
       sel.innerHTML = h;
@@ -7805,7 +7809,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function attOpen_(){
-      if(!attStart) attStart = attKey_(attDayNum_(ATT_START) + attCurrentIndex_() * ATT_DAYS);
+      if(!attStart) attStart = attCurrentStart_();
       attFillPeriods_();
       cnAuthReady.then(function(){
         attApplyAuth_();
@@ -7907,20 +7911,12 @@ function roomsSaveAllFacilityFlags_(){
       return first ? last + ', ' + first : last;
     }
 
-    // Staff with no duties, or the fewest, go to the bottom. A duty is a day marked P, L or R, or a day with biometric punches.
-    // Only saved data counts, so a row does not jump while marks are being changed. Equal counts keep the list order.
-    function attDuties_(person){
-      var n = 0;
-      attData.dates.forEach(function(d){
-        var m = person.marks[d] || '';
-        if(m === 'P' || m === 'L' || m === 'R' || (person.times && person.times[d])) n++;
-      });
-      return n;
-    }
-
+    // The list is in alphabetical order by last name, then first name.
     function attSortedStaff_(){
-      return attData.staff.map(function(p, i){ return { p: p, i: i, n: attDuties_(p) }; })
-        .sort(function(a, b){ return (b.n - a.n) || (a.i - b.i); })
+      return attData.staff.map(function(p){ return { p: p, n: attNameParts_(p.name) }; })
+        .sort(function(a, b){
+          return a.n.last.localeCompare(b.n.last, 'en', { sensitivity: 'base' }) || a.n.first.localeCompare(b.n.first, 'en', { sensitivity: 'base' });
+        })
         .map(function(x){ return x.p; });
     }
 
@@ -8329,7 +8325,7 @@ function roomsSaveAllFacilityFlags_(){
         attBioClear_();
         attBioMsg_('Saved ' + res.count + ' day log' + (res.count === 1 ? '' : 's') + '.' + (res.late ? ' ' + res.late + ' marked Late.' : '') + (res.kept ? ' ' + res.kept + ' kept their existing mark.' : ''), 'success');
         if(!Object.keys(attPending).length){
-          attStart = start < ATT_START ? ATT_NOV : attKey_(attDayNum_(ATT_START) + Math.floor((attDayNum_(start) - attDayNum_(ATT_START)) / ATT_DAYS) * ATT_DAYS);
+          attStart = start.slice(0, 7) + '-01';
           attFillPeriods_();
         }
         attLoad_();
@@ -8416,7 +8412,7 @@ function roomsSaveAllFacilityFlags_(){
           irOnType_();
         }).catch(function(){ document.getElementById('irPolicy').innerHTML = '<option value="">Could not load policies</option>'; });
       }
-      var start = attStart || attKey_(attDayNum_(ATT_START) + attCurrentIndex_() * ATT_DAYS);
+      var start = attStart || attCurrentStart_();
       cnRun_('getAttendance', { start: start }, 60000).then(function(res){
         if(!res || !res.ok) return;
         irPeople = res;
