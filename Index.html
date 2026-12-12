@@ -5929,7 +5929,7 @@ function roomsSaveAllFacilityFlags_(){
     function headerCensusHtml_(rooms){
       var chips = roomStatusList_().map(function(x){
         var n = rooms.filter(function(r){ return roomStatusName_(r.status) === x.name; }).length;
-        return '<div class="hc-chip" style="border-top-color:' + x.color + ';"><strong>' + n + '</strong><span>' + x.name + '</span></div>';
+        return '<div class="hc-chip" style="border-top-color:' + x.color + ';"><strong>' + n + '</strong><span>' + (x.key === 'cleaning' ? 'Cleaning' : x.key === 'maintenance' ? 'Maint.' : x.name) + '</span></div>';
       }).join('');
       chips += '<div class="hc-chip"><strong>' + rooms.length + '</strong><span>Total</span></div>';
       return '<div class="hc-chips" title="Open the Census tab" onclick="switchTab(\'rooms\'); switchCensusSubTab(\'current\');">' + chips + '</div>' + censusAlertsHtml_(rooms);
