@@ -1928,7 +1928,26 @@
     .chat-top{ display:flex; justify-content:flex-end; margin-bottom:6px; }
     .chat-sound{ border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:4px 12px; font-size:11.5px; font-weight:700; color:#374151; cursor:pointer; }
     .rooms-legend{ margin-bottom:8px; }
-    @media screen and (max-width:600px){ .header .header-text{ margin-top:30px; } .hc-chip span{ font-size:8.5px; } }
+    @media screen and (max-width:600px){ .header .header-text{ margin-top:14px; } .hc-chip span{ font-size:8.5px; } }
+    /* a small one-line clock, so the census and alerts get the room */
+    .header-clock{ top:9px; right:18px; font-size:16px; }
+    .header-clock .header-clock-date{ display:inline; margin-left:8px; font-size:11px; }
+    .header-side{ flex:0 1 700px; margin-top:10px; }
+    .hc-chip{ padding:6px 2px 7px; }
+    .hc-chip strong{ font-size:21px; }
+    .hc-chip span{ font-size:10.5px; }
+    .header-side .census-alerts > .weng-card{ padding:8px 11px; }
+    .header-side .weng-title{ font-size:13.5px; }
+    .header-side .weng-sub{ font-size:10.5px; }
+    .header-side .weng-count{ font-size:24px; }
+    .header-side .weng-card ul{ font-size:12px; max-height:86px; }
+    @media screen and (max-width:760px){ .header-side{ flex-basis:100%; margin-top:0; } }
+    @media screen and (max-width:600px){
+      .header-clock{ font-size:13px; right:14px; }
+      .header-clock .header-clock-date{ font-size:9.5px; margin-left:5px; }
+      .hc-chip strong{ font-size:17px; }
+      .hc-chip span{ font-size:8.5px; }
+    }
 </style>
 
 </head>
