@@ -2939,7 +2939,7 @@ function cnWriteQuestions_(sheet, q, c) {
 
 // ----- Playbook daily checklist: a staff column per shift (name), one for admin -----
 const PB_SHEET_ = 'Playbook Checks';
-const PB_HEADERS_ = ['DATE', 'DEPARTMENT', 'QUESTION', '7AM-3PM NAME', '7AM-3PM TIME', 'ADMIN NAME', 'ADMIN TIME', '3PM-11PM NAME', '3PM-11PM TIME', '11PM-7AM NAME', '11PM-7AM TIME'];
+const PB_HEADERS_ = ['DATE', 'DEPARTMENT', 'QUESTION', '7AM-3PM NAME', '7AM-3PM TIME', 'ADMIN NAME', 'ADMIN TIME', '3PM-11PM NAME', '3PM-11PM TIME', '11PM-7AM NAME', '11PM-7AM TIME', 'REMARKS'];
 // zero-based position of each column's name cell; its time cell follows it
 const PB_COLS_ = { s1: 3, s2: 7, s3: 9, admin: 5 };
 const PB_TZ_ = 'Asia/Singapore';
@@ -2949,7 +2949,7 @@ function pbSheet_() {
   var sheet = ss.getSheetByName(PB_SHEET_);
   if (sheet && sheet.getRange(1, PB_HEADERS_.length).getValue() === PB_HEADERS_[PB_HEADERS_.length - 1]) return sheet;
   if (!sheet) sheet = ss.insertSheet(PB_SHEET_);
-  sheet.getRange('A:K').setNumberFormat('@');
+  sheet.getRange('A:L').setNumberFormat('@');
   sheet.getRange(1, 1, 1, PB_HEADERS_.length).setValues([PB_HEADERS_]);
   sheet.setFrozenRows(1);
   return sheet;
@@ -2965,7 +2965,7 @@ function pbText_(v, format) {
 }
 
 function pbItem_(row) {
-  var item = { q: pbText_(row[2]) };
+  var item = { q: pbText_(row[2]), remark: pbText_(row[11]) };
   Object.keys(PB_COLS_).forEach(function(c) {
     item[c] = pbText_(row[PB_COLS_[c]]);
     item[c + 'At'] = pbText_(row[PB_COLS_[c] + 1], 'yyyy-MM-dd HH:mm');
@@ -3008,8 +3008,39 @@ function pbWriteRow_(sheet, rowNo, key, item) {
     out[PB_COLS_[c]] = item[c];
     out[PB_COLS_[c] + 1] = item[c + 'At'];
   });
+  out[11] = item.remark || '';
   range.setValues([out]);
   SpreadsheetApp.flush();
+}
+
+// A remark on one checklist item for one date, shared by the three shifts.
+function setPlaybookRemark(data) {
+  data = data || {};
+  var key = pbCheckKey_(data);
+  if (key.error) return { ok: false, error: key.error };
+  var isAdmin = !!data.token && cnTokenValid_(data.token);
+  if (key.date > pbDay_(0)) return { ok: false, error: 'That date is in the future' };
+  if (!isAdmin && key.date < pbDay_(-1)) return { ok: false, error: 'Staff can only add remarks for today or yesterday' };
+  var question = (data.question || '').toString();
+  var all = cnQuestionsFromSheet_(cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID)));
+  if ((all.questions[key.dept] || []).indexOf(question) === -1) return { ok: false, error: 'That item changed. Please refresh.' };
+  var remark = (data.remark || '').toString().replace(/\s+/g, ' ').trim().slice(0, 300);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = pbSheet_();
+    var rows = sheet.getDataRange().getValues();
+    var at = -1;
+    for (var i = 1; i < rows.length; i++) {
+      if (pbText_(rows[i][0], 'yyyy-MM-dd') === key.date && pbText_(rows[i][1]) === key.dept && pbText_(rows[i][2]) === question) { at = i; break; }
+    }
+    var item = pbItem_(at === -1 ? ['', '', question] : rows[at]);
+    item.remark = remark;
+    pbWriteRow_(sheet, at === -1 ? sheet.getLastRow() + 1 : at + 1, key, item);
+    return { ok: true, item: item };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function setPlaybookStaff(data) {
@@ -3076,22 +3107,6 @@ function setPlaybookTick(data) {
     if (column !== 'admin' && !checked && !isAdmin && item.admin && item[column]) return { ok: false, error: 'Admin already checked this item', item: item };
     // two people ticking the same box: the first name stays
     if (checked && item[column]) return { ok: true, item: item };
-    // a shift column has to be ticked in order - no skipping
-    if (checked && column !== 'admin') {
-      var saved = [];
-      var done = {};
-      for (var r = 1; r < rows.length; r++) {
-        if (pbText_(rows[r][0], 'yyyy-MM-dd') !== key.date || pbText_(rows[r][1]) !== key.dept) continue;
-        var one = pbItem_(rows[r]);
-        saved.push(one);
-        if (one[column]) done[one.q] = true;
-      }
-      var missing = [];
-      for (var n = 0; n < list.indexOf(question); n++) {
-        if (!done[list[n]]) missing.push(n + 1);
-      }
-      if (missing.length) return { ok: false, error: 'Do not skip. Tick item ' + missing[0] + ' first.', missing: missing, items: saved };
-    }
     item[column] = name;
     item[column + 'At'] = checked ? Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') : '';
     pbWriteRow_(sheet, at === -1 ? sheet.getLastRow() + 1 : at + 1, key, item);

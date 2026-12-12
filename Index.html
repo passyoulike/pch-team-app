@@ -286,6 +286,8 @@
     .pb-col{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:3px; cursor:pointer; }
     .pb-col input[type="checkbox"]{ width:26px; height:26px; margin:0; accent-color:#0e7490; cursor:pointer; }
     .pb-col input[type="checkbox"]:disabled{ cursor:default; }
+    .pb-remark{ grid-column:1 / -1; }
+    .pb-remark input{ width:100%; margin:0; padding:7px 10px; font-size:12.5px; }
     .pb-who{ font-size:10.5px; line-height:1.25; color:#6b7280; word-break:break-word; }
     .pb-done .cn-q{ color:#15803d; }
     .pb-warn{ background:#fef2f2; border:1px solid #fca5a5; color:#b91c1c; border-radius:10px; padding:9px 12px; margin:6px 0; font-size:12.5px; line-height:1.5; }
@@ -2327,7 +2329,7 @@
           <div id="pbStaff">
             <div class="pb-names"><div class="pb-date"><div class="field-label">Date</div><input type="date" id="pbDate"></div></div>
           </div>
-          <div class="desc" style="margin:10px 0 0;">Tick in order - no skipping. Ticks save automatically.</div>
+          <div class="desc" style="margin:10px 0 0;">Tick what was done, in any order, and add remarks where needed. Everything saves automatically.</div>
           <div class="desc" id="pbProgress" style="margin:4px 0;"></div>
           <div id="pbWarn" class="pb-warn" style="display:none;" role="alert"></div>
           <div id="pbList"></div>
@@ -9723,7 +9725,7 @@ function roomsSaveAllFacilityFlags_(){
           }
           if(!left.length) return;
           lines.push('&#9888; <strong>' + (groups.length > 1 ? escapeHtml_(cnLabel_(dept)) + ', ' : '') + c.label + ' shift is not complete:</strong> ' + left.length + ' of ' + total + ' not ticked' +
-            (skipped.length ? ' - <strong>SKIPPED item ' + skipped.join(', ') + '</strong>' : ' - next is item ' + left[0]) + '.');
+            '.');
         });
       });
       el.innerHTML = lines.join('<br>');
@@ -9761,21 +9763,31 @@ function roomsSaveAllFacilityFlags_(){
         qs.forEach(function(q, i){
           var it = (data && data[q]) || {};
           h += '<div class="pb-row' + (it.admin ? ' pb-done' : '') + '"><div class="cn-q"><span class="cn-num">' + (i + 1) + '.</span>' + escapeHtml_(q) + '</div>';
+          var rid = key + '|' + q;
+          var remark = pbRemarkPend[rid] !== undefined ? pbRemarkPend[rid] : (it.remark || '');
+          var noRemark = !data || (!admin && !pbStaffDateOk_(date));
           PB_COLUMNS.forEach(function(c){
             var who = it[c.key] || '', when = it[c.key + 'At'] || '';
             var pend = pbBusy[key + '|' + i + '|' + c.key];
             var on = pend ? pend.checked : !!who;
             if(on) count[c.key]++;
-            var skipped = data && !on && c.key !== 'admin' && i < pbLastTick_(key, c.key);
+            var skipped = false;
             var off = !data || !!pend;
             if(!admin) off = off || c.key === 'admin' || !pbStaffDateOk_(date) || (!!it.admin && !!who);
             h += '<label class="pb-col' + (skipped ? ' pb-missed' : '') + '"><span class="pb-lbl">' + c.label + '</span><input type="checkbox" data-dept="' + dept + '" data-i="' + i + '" data-col="' + c.key + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="' + escapeHtml_(cnLabel_(dept)) + ' ' + c.long + ' check for item ' + (i + 1) + (skipped ? ' - skipped' : '') + '">';
             h += '<span class="pb-who">' + (pend ? 'saving...' : skipped ? 'SKIPPED' : (who === '✓' ? '' : escapeHtml_(who) + (when ? '<br>' : '')) + (when ? escapeHtml_(when.slice(11)) : '')) + '</span></label>';
           });
+          h += '<div class="pb-remark"><input type="text" maxlength="300" autocomplete="off" placeholder="Remarks" data-remark="1" data-dept="' + dept + '" data-i="' + i + '" value="' + escapeHtml_(remark) + '"' + (noRemark ? ' disabled' : '') + ' aria-label="Remarks for item ' + (i + 1) + '"></div>';
           h += '</div>';
         });
       });
+      var typing = document.activeElement && box.contains(document.activeElement) && document.activeElement.getAttribute('data-remark') ? document.activeElement : null;
+      var at = typing ? { dept: typing.getAttribute('data-dept'), i: typing.getAttribute('data-i'), pos: typing.selectionStart } : null;
       box.innerHTML = h;
+      if(at){
+        var again = box.querySelector('input[data-remark][data-dept="' + at.dept + '"][data-i="' + at.i + '"]');
+        if(again && !again.disabled){ again.focus(); again.setSelectionRange(at.pos, at.pos); }
+      }
       pbWarn_();
       document.getElementById('pbProgress').textContent = loaded ? PB_COLUMNS.map(function(c){ return c.label + ': ' + count[c.key] + '/' + total; }).join('  |  ') : 'Loading ticks...';
     }
@@ -9800,6 +9812,32 @@ function roomsSaveAllFacilityFlags_(){
       });
     }
 
+    var pbRemarkPend = {};
+
+    function pbRemarkKeep_(el){
+      var dept = el.getAttribute('data-dept');
+      pbRemarkPend[pbKey_(dept) + '|' + CN_QUESTIONS[dept][Number(el.getAttribute('data-i'))]] = el.value;
+    }
+
+    function pbRemarkSave_(el){
+      var dept = el.getAttribute('data-dept'), date = pbDate_(), key = pbKey_(dept);
+      var question = CN_QUESTIONS[dept][Number(el.getAttribute('data-i'))];
+      var rid = key + '|' + question, value = el.value;
+      pbRemarkPend[rid] = value;
+      pbMsg_('Saving remarks...');
+      pbQueue = pbQueue.then(function(){
+        return cnRun_('setPlaybookRemark', { date: date, department: dept, question: question, remark: value, token: cnHasToken_() ? cnToken : '' }, 30000);
+      }).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save the remarks');
+        if(pbRemarkPend[rid] === value) delete pbRemarkPend[rid];
+        if(pbCache[key]) pbCache[key][question] = res.item;
+        pbMsg_('Saved.', 'success');
+      }).catch(function(err){
+        // the typed text stays in the box
+        pbMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Remarks not saved. Check your connection and type them again.', 'error');
+      });
+    }
+
     function pbTick_(box){
       // the page was left open past midnight: show the new day's list before taking a tick
       if(!pbDatePicked && document.getElementById('pbDate').value !== cnToday_()){
@@ -9811,16 +9849,6 @@ function roomsSaveAllFacilityFlags_(){
       var i = Number(box.getAttribute('data-i')), col = box.getAttribute('data-col');
       var question = CN_QUESTIONS[dept][i];
       var checked = box.checked;
-      if(col !== 'admin' && checked){
-        var missing = [];
-        for(var n = 0; n < i; n++){ if(!pbTicked_(key, n, col)) missing.push(n + 1); }
-        if(missing.length){
-          box.checked = false;
-          pbMsg_('Do not skip. Tick item ' + missing[0] + ' first.', 'error');
-          pbSkipAlert_(dept, col, missing);
-          return;
-        }
-      }
       var busy = key + '|' + i + '|' + col;
       pbBusy[busy] = { checked: checked };
       pbRender_();
@@ -9968,7 +9996,9 @@ function roomsSaveAllFacilityFlags_(){
             });
             var status = done === qs.length ? 'Complete' : now >= until ? (done ? 'Incomplete' : 'Not done') : now >= from ? 'In progress' : 'Upcoming';
             if(status === 'Upcoming' && !done && !names.length) return;
-            out.push({ date: date, dept: dept, col: c.key, shift: c.label, names: names, done: done, total: qs.length, verified: verified, missed: missed, status: status,
+            var remarks = [];
+            qs.forEach(function(q, i){ var it = map[q] || {}; if(it.remark) remarks.push((i + 1) + '. ' + q + ' - ' + it.remark); });
+            out.push({ date: date, dept: dept, col: c.key, shift: c.label, names: names, done: done, total: qs.length, verified: verified, missed: missed, remarks: remarks, status: status,
               counted: status === 'Complete' || status === 'Incomplete' || status === 'Not done' });
           });
         });
@@ -10055,7 +10085,8 @@ function roomsSaveAllFacilityFlags_(){
       shown.forEach(function(r){
         var cls = r.status === 'Complete' ? 'good' : r.status === 'Incomplete' ? 'ok' : r.status === 'Not done' ? 'bad' : 'wait';
         h += '<details class="audit-shift"><summary><span class="audit-badge ' + cls + '">' + r.status + '</span> <strong>' + escapeHtml_(auditDay_(r.date)) + ' &middot; ' + r.shift + ' &middot; ' + escapeHtml_(cnFullLabel_(r.dept)) + '</strong>' +
-          '<span class="audit-sub">' + (r.names.length ? escapeHtml_(r.names.join(', ')) + ' &middot; ' : '') + 'ticked ' + r.done + '/' + r.total + ' &middot; admin ' + r.verified + '/' + r.total + '</span></summary>';
+          '<span class="audit-sub">' + (r.names.length ? escapeHtml_(r.names.join(', ')) + ' &middot; ' : '') + 'ticked ' + r.done + '/' + r.total + ' &middot; admin ' + r.verified + '/' + r.total + (r.remarks.length ? ' &middot; ' + r.remarks.length + ' remark' + (r.remarks.length === 1 ? '' : 's') : '') + '</span></summary>';
+        if(r.remarks.length) h += '<div class="audit-missed"><div>Remarks:</div><ul>' + r.remarks.map(function(m){ return '<li>' + escapeHtml_(m) + '</li>'; }).join('') + '</ul></div>';
         h += r.missed.length ? '<div class="audit-missed"><div>Not ticked:</div><ul>' + r.missed.map(function(m){ return '<li>' + escapeHtml_(m) + '</li>'; }).join('') + '</ul></div>' : '<div class="audit-missed">All items ticked.</div>';
         h += '</details>';
       });
@@ -10084,6 +10115,10 @@ function roomsSaveAllFacilityFlags_(){
       });
       document.getElementById('pbList').addEventListener('change', function(e){
         if(e.target.type === 'checkbox') pbTick_(e.target);
+        else if(e.target.getAttribute('data-remark')) pbRemarkSave_(e.target);
+      });
+      document.getElementById('pbList').addEventListener('input', function(e){
+        if(e.target.getAttribute('data-remark')) pbRemarkKeep_(e.target);
       });
     })();
 
