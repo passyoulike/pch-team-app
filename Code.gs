@@ -3304,17 +3304,32 @@ function attPairPunches_(timesByDate) {
   return { punches: p, role: role };
 }
 
-// Days showing only one time that is not half of a night shift -> { date: 'HH:mm' }.
+// The times as shifts: { date: 'in out' } under the date the shift started, so an 11 PM shift shows its
+// time-in and the next morning's time-out together. A punch with no partner stays on its own date.
+function attShiftTimes_(timesByDate) {
+  var pairs = attPairPunches_(timesByDate);
+  var p = pairs.punches;
+  var out = {};
+  p.forEach(function(x, i) {
+    if (pairs.role[i] === 'out') return;
+    var list = out[x.date] || (out[x.date] = []);
+    list.push(x.time);
+    if (pairs.role[i] === 'in') list.push(p[i + 1].time);
+  });
+  Object.keys(out).forEach(function(d) { out[d] = out[d].join(' '); });
+  return out;
+}
+
+// Shifts with only one time (a time-in and no time-out) -> { date: 'HH:mm' }.
 // A night time-in on the newest imported date still has its time-out to come.
 function attMissedOut_(timesByDate, lastDate) {
-  var pairs = attPairPunches_(timesByDate);
-  var perDay = {};
-  pairs.punches.forEach(function(x) { perDay[x.date] = (perDay[x.date] || 0) + 1; });
+  var shifts = attShiftTimes_(timesByDate);
   var out = {};
-  pairs.punches.forEach(function(x, i) {
-    if (pairs.role[i] !== 'single' || perDay[x.date] !== 1) return;
-    if (x.date === lastDate && x.at % 1440 >= 1200) return;
-    out[x.date] = x.time;
+  Object.keys(shifts).forEach(function(date) {
+    var t = shifts[date].split(' ');
+    if (t.length !== 1) return;
+    if (date === lastDate && +t[0].slice(0, 2) >= 20) return;
+    out[date] = t[0];
   });
   return out;
 }
@@ -3374,6 +3389,13 @@ function getAttendance(opts) {
     Object.keys(punches).forEach(function(id) { Object.keys(punches[id]).forEach(function(d) { if (d > lastDate) lastDate = d; }); });
     Object.keys(punches).forEach(function(id) {
       checks[id] = attShiftCheck_(punches[id]);
+      // shown by shift: time-in on top, time-out below it
+      var shifts = attShiftTimes_(punches[id]);
+      Object.keys(shifts).forEach(function(d) {
+        if (!inPeriod[d]) return;
+        byId[id].times[d] = shifts[d];
+        byId[id].checks[d] = checks[id][d] || {};
+      });
       var missed = attMissedOut_(punches[id], lastDate);
       Object.keys(missed).forEach(function(d) {
         if (!attValidDate_(d)) return;
@@ -3386,7 +3408,6 @@ function getAttendance(opts) {
       var person = byId[r[1] ? r[1].toString() : ''];
       var mark = r[3] ? r[3].toString().trim().toUpperCase() : '';
       var day = person && checks[person.id] ? checks[person.id][date] : null;
-      if (person && inPeriod[date] && r[6]) { person.times[date] = r[6].toString(); person.checks[date] = day || {}; }
       // A late time-in turns Present into Late unless an admin chose the mark by hand.
       if (mark === 'P' && r[7] !== 'manual' && attHasLate_(day)) mark = 'L';
       if (!person || !mark || ATT_MARKS_.indexOf(mark) === -1 || !attValidDate_(date)) return;
