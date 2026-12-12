@@ -1998,6 +1998,85 @@ function removeStaffEntry(data) {
   }
 }
 
+// ----- Census chat box: a short message board everyone sees -----
+// Sheet 'Census Chat': ID, TIME, NAME, MESSAGE, REMOVED BY. Removed messages stay in the sheet.
+var CHAT_SHEET_NAME_ = 'Census Chat';
+var CHAT_HEADERS_ = ['ID', 'TIME', 'NAME', 'MESSAGE', 'REMOVED BY'];
+var CHAT_SHOWN_ = 50;
+
+function chatSheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(CHAT_SHEET_NAME_);
+  if (sheet) return sheet;
+  sheet = ss.insertSheet(CHAT_SHEET_NAME_);
+  sheet.getRange(1, 1, 1, CHAT_HEADERS_.length).setValues([CHAT_HEADERS_]);
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function chatList_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  // only the newest rows are read, so the box stays quick as the sheet grows
+  var first = Math.max(2, last - CHAT_SHOWN_ * 2);
+  return sheet.getRange(first, 1, last - first + 1, CHAT_HEADERS_.length).getValues()
+    .filter(function(r) { return r[0] && !r[4]; })
+    .slice(-CHAT_SHOWN_)
+    .map(function(r) {
+      var at = Object.prototype.toString.call(r[1]) === '[object Date]' ? Utilities.formatDate(r[1], PB_TZ_, 'yyyy-MM-dd HH:mm') : String(r[1]);
+      return { id: String(r[0]), at: at, name: String(r[2]), text: String(r[3]) };
+    });
+}
+
+function getChat() {
+  var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(CHAT_SHEET_NAME_);
+  return { ok: true, items: sheet ? chatList_(sheet) : [] };
+}
+
+function postChat(data) {
+  data = data || {};
+  var clean = function(v, max) { return (v === null || v === undefined ? '' : v).toString().replace(/\s+/g, ' ').trim().slice(0, max); };
+  var text = clean(data.text, 300);
+  if (!text) return { ok: false, error: 'Type a message first.' };
+  var name = clean(data.name, 30) || 'Staff';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = chatSheet_();
+    var row = sheet.getLastRow() + 1;
+    var range = sheet.getRange(row, 1, 1, CHAT_HEADERS_.length);
+    range.setNumberFormats([['@', '@', '@', '@', '@']]);
+    range.setValues([[Utilities.getUuid(), Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm'), name, text, '']]);
+    SpreadsheetApp.flush();
+    return { ok: true, items: chatList_(sheet) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Admins can take a message out of the box.
+function removeChat(data) {
+  data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var id = (data.id || '').toString();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = chatSheet_();
+    var last = sheet.getLastRow();
+    var ids = last < 2 ? [] : sheet.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) !== id) continue;
+      sheet.getRange(i + 2, 5, 1, 1).setValues([[cnTokenUser_(data.token)]]);
+      SpreadsheetApp.flush();
+      break;
+    }
+    return { ok: true, items: chatList_(sheet) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getRegisterNames() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');

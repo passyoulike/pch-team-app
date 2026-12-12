@@ -1896,6 +1896,37 @@
     .room-columns .room-flag-check input{width:12px;height:12px;}
     .room-columns .room-flag-icon{font-size:11px;}
   }
+    /* census counts and alerts beside the title, under the clock */
+    .header-side{ flex:0 1 560px; min-width:0; align-self:flex-start; margin-top:52px; }
+    .hc-chips{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; cursor:pointer; }
+    .hc-chip{ background:#fff; border:1px solid #e5e7eb; border-top:4px solid #0e7490; border-radius:8px; padding:3px 2px 4px; text-align:center; }
+    .hc-chip strong{ display:block; font-size:17px; line-height:1.2; color:#111827; }
+    .hc-chip span{ display:block; font-size:9.5px; font-weight:700; color:#6b7280; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .header-side .census-alerts{ margin-top:6px; gap:6px; }
+    .header-side .census-alerts > .weng-card{ flex:1 1 180px; padding:6px 9px; border-radius:9px; border-left-width:5px; }
+    .header-side .weng-title{ font-size:12px; }
+    .header-side .weng-sub{ font-size:9.5px; }
+    .header-side .weng-count{ font-size:20px; }
+    .header-side .weng-card ul{ margin-top:3px; padding-left:15px; font-size:11px; line-height:1.4; max-height:62px; overflow-y:auto; }
+    .header-side .weng-btn{ margin-top:4px; padding:3px 8px; font-size:10.5px; }
+    @media screen and (max-width:760px){
+      .header{ flex-wrap:wrap; }
+      .header-side{ flex:1 1 100%; margin-top:0; }
+    }
+    .chat-card{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:12px; margin-bottom:14px; }
+    .chat-list{ max-height:240px; min-height:70px; overflow-y:auto; border:1px solid #eef2f6; border-radius:10px; background:#f8fafc; padding:6px 8px; }
+    .chat-line{ padding:5px 0; border-bottom:1px solid #eef2f6; }
+    .chat-meta{ display:flex; align-items:center; gap:6px; font-size:11px; color:#6b7280; }
+    .chat-meta strong{ color:#0e7490; font-size:12px; }
+    .chat-meta button{ margin-left:auto; border:none; background:none; color:#dc2626; font-size:15px; cursor:pointer; }
+    .chat-text{ font-size:13px; color:#111827; overflow-wrap:anywhere; }
+    .chat-form{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .chat-form input{ margin:0; min-width:0; }
+    .chat-form #chatName{ flex:0 1 140px; }
+    .chat-form #chatInput{ flex:1 1 220px; }
+    .chat-form .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 22px; }
+    .rooms-legend{ margin-bottom:8px; }
+    @media screen and (max-width:600px){ .header .header-text{ margin-top:30px; } .hc-chip span{ font-size:8.5px; } }
 </style>
 
 </head>
@@ -1912,6 +1943,7 @@
         <h1>app.pch.hospital</h1>
         <p>Puerto Community Hospital Nurse Portal</p>
       </div>
+      <div class="header-side" id="headerCensus"></div>
       <div class="header-clock" id="headerClock"></div>
     </div>
 
@@ -2547,12 +2579,20 @@
       <!-- CURRENT STATUS SUB-TAB -->
       <div class="census-subtab active" id="censussub-current">
 
-        <div class="section-label">Census - Rooms Occupied</div>
-        <div id="roomsCensusStats" class="census-grid">
-          <div class="desc" style="padding:0 4px;">Loading census...</div>
+        <div class="section-label">Chat Box</div>
+        <div class="chat-card">
+          <div id="chatList" class="chat-list" aria-live="polite"><div class="desc" style="padding:4px;">Loading messages...</div></div>
+          <div class="chat-form">
+            <input type="text" id="chatName" maxlength="30" autocomplete="off" placeholder="Your name (optional)">
+            <input type="text" id="chatInput" maxlength="300" autocomplete="off" placeholder="Type a message">
+            <button type="button" class="submit-btn" id="chatSendBtn" onclick="chatSend_()">Send</button>
+          </div>
+          <div class="status-msg" id="chatStatus"></div>
+          <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this. Do not type patient names.</div>
         </div>
 
         <div class="section-label">Current Room Status</div>
+        <div id="roomsLegend" class="room-legend rooms-legend"></div>
         <div id="roomsBoard">
           <div class="desc" style="padding:0 4px;">Loading room status...</div>
         </div>
@@ -5881,9 +5921,121 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function renderCensus(){
-      var container = document.getElementById('roomsCensusStats');
-      container.innerHTML = roomCensusHtml_(roomsData);
+      document.getElementById('headerCensus').innerHTML = headerCensusHtml_(roomsData);
+      document.getElementById('roomsLegend').innerHTML = roomLegendHtml_();
     }
+
+    // ----- Header census: counts and the Sir Weng / Wardmen alerts, seen from any tab -----
+    function headerCensusHtml_(rooms){
+      var chips = roomStatusList_().map(function(x){
+        var n = rooms.filter(function(r){ return roomStatusName_(r.status) === x.name; }).length;
+        return '<div class="hc-chip" style="border-top-color:' + x.color + ';"><strong>' + n + '</strong><span>' + x.name + '</span></div>';
+      }).join('');
+      chips += '<div class="hc-chip"><strong>' + rooms.length + '</strong><span>Total</span></div>';
+      return '<div class="hc-chips" title="Open the Census tab" onclick="switchTab(\'rooms\'); switchCensusSubTab(\'current\');">' + chips + '</div>' + censusAlertsHtml_(rooms);
+    }
+
+    function roomLegendHtml_(){
+      return roomStatusList_().map(function(x){
+        return '<div><i class="room-st-' + x.key + '"></i><span><strong>' + x.name + '</strong>' + x.note + '</span></div>';
+      }).join('');
+    }
+
+    // The alerts must stay current without reloading the page; the room board is left alone so unsaved ticks are kept.
+    function headerCensusRefresh_(){
+      if(document.hidden || !roomsLoaded) return;
+      google.script.run
+        .withSuccessHandler(function(rooms){
+          if(!rooms) return;
+          rooms.forEach(function(r){ r.type = (r.type || '').toString().replace(/\s+/g, ' ').trim(); });
+          document.getElementById('headerCensus').innerHTML = headerCensusHtml_(rooms);
+        })
+        .withFailureHandler(function(){})
+        .getRoomsBoard();
+    }
+
+    // ----- Chat box (Census tab) -----
+    var chatItems = null;
+    var chatBusy = false;
+    var chatShownKey = '';
+
+    function chatMsg_(text, cls){
+      var el = document.getElementById('chatStatus');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function chatRender_(){
+      var box = document.getElementById('chatList');
+      if(!box || !chatItems) return;
+      var admin = cnHasToken_();
+      var key = (admin ? 'a' : 'v') + chatItems.map(function(m){ return m.id; }).join(',');
+      if(key === chatShownKey) return;
+      var atEnd = !chatShownKey || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      chatShownKey = key;
+      box.innerHTML = chatItems.map(function(m){
+        var day = m.at.slice(0, 10) === cnToday_() ? '' : attFmt_(m.at.slice(0, 10), { month: 'short', day: 'numeric' }) + ' ';
+        return '<div class="chat-line"><div class="chat-meta"><strong>' + escapeHtml_(m.name) + '</strong> <span>' + day + escapeHtml_(attTime12_(m.at.slice(11, 16))) + '</span>' +
+          (admin ? '<button type="button" data-chat="' + escapeHtml_(m.id) + '" title="Remove this message">&times;</button>' : '') + '</div><div class="chat-text">' + escapeHtml_(m.text) + '</div></div>';
+      }).join('') || '<div class="desc" style="padding:4px;">No messages yet.</div>';
+      if(atEnd) box.scrollTop = box.scrollHeight;
+    }
+
+    function chatLoad_(){
+      if(chatBusy || document.hidden || !document.getElementById('tab-rooms').classList.contains('active')) return;
+      chatBusy = true;
+      cnRun_('getChat', null, 30000).then(function(res){
+        chatBusy = false;
+        if(res && res.ok){ chatItems = res.items; chatRender_(); }
+      }).catch(function(){ chatBusy = false; });
+    }
+
+    function chatSend_(){
+      var input = document.getElementById('chatInput'), name = document.getElementById('chatName');
+      var text = input.value.trim();
+      if(!text) return;
+      var btn = document.getElementById('chatSendBtn');
+      if(btn.disabled) return;
+      btn.disabled = true;
+      chatMsg_('Sending...', '');
+      cnStore.set('chat:name', name.value.trim());
+      cnRun_('postChat', { name: name.value.trim(), text: text }, 30000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Not sent');
+        if(input.value.trim() === text) input.value = '';
+        chatItems = res.items;
+        chatRender_();
+        var box = document.getElementById('chatList');
+        box.scrollTop = box.scrollHeight;
+        chatMsg_('');
+      }).catch(function(err){
+        btn.disabled = false;
+        chatMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Not sent. Check your connection and try again.', 'error');
+      });
+    }
+
+    (function chatBoot_(){
+      document.getElementById('chatInput').addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); chatSend_(); }
+      });
+      document.getElementById('chatList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-chat]');
+        if(!b || !cnHasToken_()) return;
+        if(!confirm('Remove this message from the chat box?')) return;
+        cnRun_('removeChat', { token: cnToken, id: b.getAttribute('data-chat') }, 30000).then(function(res){
+          if(!res || !res.ok) throw cnServerError_(res, 'Could not remove');
+          chatItems = res.items;
+          chatRender_();
+        }).catch(function(){ chatMsg_('Could not remove the message.', 'error'); });
+      });
+      // the local store and login are set up further down the page, so start on the next turn
+      setTimeout(function(){
+        cnStore.get('chat:name').then(function(n){ if(n) document.getElementById('chatName').value = n; });
+        chatLoad_();
+      }, 0);
+      setInterval(chatLoad_, 15000);
+      setInterval(headerCensusRefresh_, 60000);
+    })();
 
     function submitFacilityCheck(facility){
       var roomType = document.getElementById('roomType_' + facility).value;
