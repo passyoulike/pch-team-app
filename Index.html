@@ -1957,6 +1957,17 @@
     @media print{ .chat-fab, .chat-side{ display:none !important; } body.chat-open{ padding-right:0; } }
     /* the title keeps its width; the census beside it gives way */
     @media screen and (min-width:761px){ .header .header-text{ flex:1 0 290px; } .header .header-side{ flex:0 1 700px; } }
+    .chat-tabs{ display:flex; gap:6px; }
+    .chat-tab{ border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:5px 14px; font-size:12.5px; font-weight:800; color:#4b5563; cursor:pointer; }
+    .chat-tab.active{ background:#0e7490; border-color:#0e7490; color:#fff; }
+    #chatViewChat{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+    #chatViewDir{ flex:1 1 auto; min-height:0; overflow-y:auto; margin-top:8px; }
+    .cd-item{ display:flex; align-items:center; gap:10px; padding:9px 6px; border-bottom:1px solid #eef2f6; text-decoration:none; color:#111827; }
+    .cd-item:hover{ background:#f1f5f9; }
+    .cd-avatar{ flex:0 0 42px; width:42px; height:42px; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; background:#cffafe; color:#0e7490; font-weight:800; font-size:14px; }
+    .cd-name{ display:flex; flex-direction:column; font-weight:800; font-size:13.5px; }
+    .cd-name small{ font-weight:600; font-size:11px; color:#0e7490; }
+    .cd-photo-row{ display:flex; align-items:center; gap:10px; margin:8px 0; }
     .rooms-legend{ margin-bottom:8px; }
     @media screen and (max-width:600px){ .header .header-text{ margin-top:14px; } .hc-chip span{ font-size:8.5px; } }
     /* a small one-line clock, so the census and alerts get the room */
@@ -1986,7 +1997,12 @@
 
   <button type="button" class="chat-fab" id="chatFab" onclick="chatToggle_(true)">&#128172; Chat <span class="chat-badge" id="chatBadge" style="display:none;"></span></button>
   <aside class="chat-side" id="chatSide" aria-label="Chat box">
-    <div class="chat-head"><div class="section-label">Chat Box</div><button type="button" class="chat-close" onclick="chatToggle_(false)" title="Hide the chat">&times;</button></div>
+    <div class="chat-head">
+      <div class="chat-tabs"><button type="button" class="chat-tab active" data-chatview="chat" onclick="chatView_('chat')">Chat</button><button type="button" class="chat-tab" data-chatview="dir" onclick="chatView_('dir')">Directory</button></div>
+      <button type="button" class="chat-close" onclick="chatToggle_(false)" title="Hide the chat">&times;</button>
+    </div>
+    <div id="chatViewDir" style="display:none;"><div class="desc" style="padding:4px 0 6px;">Tap a name to send a message.</div><div id="chatDirList"><div class="desc" style="padding:4px;">Loading...</div></div></div>
+    <div id="chatViewChat">
         <div class="chat-card">
           <div class="chat-top"><button type="button" class="chat-sound" id="chatSoundBtn" onclick="chatToggleSound_()">&#128276; Sound on</button></div>
           <div id="chatList" class="chat-list" aria-live="polite"><div class="desc" style="padding:4px;">Loading messages...</div></div>
@@ -2009,6 +2025,7 @@
           <div class="status-msg" id="chatStatus"></div>
           <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this; an admin login is needed to write. Do not type patient names. <a href="#" id="chatLogout" style="display:none;" onclick="cnLogout_(); return false;">Log out</a></div>
         </div>
+    </div>
   </aside>
 
   <div class="container">
@@ -2583,6 +2600,27 @@
         <label class="dir-only"><input type="checkbox" id="dirNoEmail" onchange="dirRender_()"> Show only those without an email</label>
         <div class="desc" id="dirCount" style="padding:4px;"></div>
         <div id="dirList"></div>
+      </div>
+
+      <div id="adminContactsCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Chat Directory</div>
+        <div class="desc" style="padding:0 4px 8px;">The contacts shown under <strong>Directory</strong> in the chat box. Everyone can see them.</div>
+        <div id="cdAdminList"></div>
+        <div class="field-label" id="cdFormTitle" style="margin-top:12px;">Add a contact</div>
+        <div class="dir-form">
+          <input type="text" id="cdName" maxlength="40" autocomplete="off" placeholder="Name">
+          <input type="text" id="cdLink" maxlength="300" autocomplete="off" placeholder="Link, e.g. https://www.facebook.com/name">
+        </div>
+        <div class="cd-photo-row">
+          <label class="cn-photo-btn">&#128247; Choose photo<input type="file" id="cdFile" accept="image/jpeg,image/png" style="display:none;" onchange="cdPick_(this)"></label>
+          <img id="cdPreview" class="cd-avatar" alt="" style="display:none;">
+          <a href="#" id="cdNoPhoto" style="display:none;" onclick="cdPhoto = ''; cdPreview_(''); return false;">Remove photo</a>
+        </div>
+        <div class="dir-form">
+          <button type="button" class="submit-btn" id="cdSaveBtn" onclick="cdSave_()">Add</button>
+          <button type="button" class="dir-cancel" id="cdCancelBtn" onclick="cdReset_()" style="display:none;">Cancel</button>
+        </div>
+        <div class="status-msg" id="cdMsg"></div>
       </div>
 
       <div id="adminTabsCard" class="form-card" style="display:none;">
@@ -6233,6 +6271,136 @@ function roomsSaveAllFacilityFlags_(){
       setInterval(headerCensusRefresh_, 60000);
     })();
 
+    // ----- Chat panel: Directory of contacts (edited on the Admin tab by a superuser) -----
+    var cdItems = null;
+    var cdEditId = '';
+    var cdPhoto;            // undefined = keep the picture, '' = no picture, data = new picture
+
+    function chatView_(view){
+      document.querySelectorAll('.chat-tab').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-chatview') === view); });
+      document.getElementById('chatViewChat').style.display = view === 'chat' ? 'flex' : 'none';
+      document.getElementById('chatViewDir').style.display = view === 'dir' ? 'block' : 'none';
+      if(view === 'dir') cdLoad_();
+      else { var list = document.getElementById('chatList'); list.scrollTop = list.scrollHeight; }
+    }
+
+    function cdAvatar_(c){
+      if(/^data:image\/(jpeg|png);base64,/.test(c.photo)) return '<img class="cd-avatar" src="' + c.photo + '" alt="">';
+      var letters = c.name.split(' ').slice(0, 2).map(function(w){ return w.charAt(0); }).join('').toUpperCase();
+      return '<span class="cd-avatar">' + escapeHtml_(letters) + '</span>';
+    }
+
+    function cdRender_(){
+      if(!cdItems) return;
+      document.getElementById('chatDirList').innerHTML = cdItems.map(function(c){
+        var link = /^https:\/\//i.test(c.link) ? c.link : '#';
+        return '<a class="cd-item" href="' + escapeHtml_(link) + '" target="_blank" rel="noopener noreferrer">' + cdAvatar_(c) +
+          '<span class="cd-name">' + escapeHtml_(c.name) + '<small>Send a message &rsaquo;</small></span></a>';
+      }).join('') || '<div class="desc" style="padding:4px;">No contacts yet.</div>';
+      var admin = document.getElementById('cdAdminList');
+      if(admin && cnIsSuper_()){
+        admin.innerHTML = cdItems.map(function(c){
+          return '<div class="dir-row" data-id="' + escapeHtml_(c.id) + '">' + cdAvatar_(c) + '<div class="dir-main"><strong>' + escapeHtml_(c.name) + '</strong><small>' + escapeHtml_(c.link) + '</small></div>' +
+            '<button type="button" data-cd="edit">Edit</button><button type="button" class="dir-del" data-cd="del">Remove</button></div>';
+        }).join('') || '<div class="desc" style="padding:4px;">No contacts yet.</div>';
+      }
+    }
+
+    function cdLoad_(){
+      cnRun_('getChatDirectory', null, 30000).then(function(res){
+        if(res && res.ok){ cdItems = res.items; cdRender_(); }
+      }).catch(function(){
+        if(!cdItems) document.getElementById('chatDirList').innerHTML = '<div class="desc" style="padding:4px;">Could not load the directory.</div>';
+      });
+    }
+
+    function cdMsg_(text, cls){
+      var el = document.getElementById('cdMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function cdPreview_(src){
+      var img = document.getElementById('cdPreview');
+      img.style.display = src ? 'inline-block' : 'none';
+      if(src) img.src = src; else img.removeAttribute('src');
+      document.getElementById('cdNoPhoto').style.display = src ? 'inline' : 'none';
+    }
+
+    function cdReset_(){
+      cdEditId = '';
+      cdPhoto = undefined;
+      ['cdName', 'cdLink', 'cdFile'].forEach(function(id){ document.getElementById(id).value = ''; });
+      cdPreview_('');
+      document.getElementById('cdFormTitle').textContent = 'Add a contact';
+      document.getElementById('cdSaveBtn').textContent = 'Add';
+      document.getElementById('cdCancelBtn').style.display = 'none';
+      cdMsg_('');
+    }
+
+    function cdPick_(input){
+      var file = input.files && input.files[0];
+      if(!file) return;
+      cnCompress_(file, 96, 0.8).then(function(data){
+        cdPhoto = data;
+        cdPreview_(data);
+        cdMsg_('');
+      }).catch(function(err){ cdMsg_((err && err.message) || 'Could not read that picture.', 'error'); });
+    }
+
+    function cdSave_(){
+      var data = { token: cnToken, id: cdEditId, name: document.getElementById('cdName').value.trim(), link: document.getElementById('cdLink').value.trim() };
+      if(cdPhoto !== undefined) data.photo = cdPhoto;
+      if(!data.name || !data.link){ cdMsg_('Type the name and the link.', 'error'); return; }
+      var btn = document.getElementById('cdSaveBtn');
+      btn.disabled = true;
+      cdMsg_('Saving...', '');
+      cnRun_('saveChatContact', data, 30000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        cdItems = res.items;
+        cdReset_();
+        cdRender_();
+        cdMsg_('Saved ' + data.name + '.', 'success');
+      }).catch(function(err){ btn.disabled = false; cdFail_(err); });
+    }
+
+    function cdFail_(err){
+      if(err && err.code === 'LOGIN_REQUIRED'){ cnClearToken_(); cnApplyAuth_(); return; }
+      cdMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save. Check your connection and try again.', 'error');
+    }
+
+    (function cdBoot_(){
+      document.getElementById('cdAdminList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-cd]');
+        if(!b || !cnIsSuper_() || !cdItems) return;
+        var id = b.closest('.dir-row').getAttribute('data-id');
+        var c = cdItems.filter(function(x){ return x.id === id; })[0];
+        if(!c) return;
+        if(b.getAttribute('data-cd') === 'edit'){
+          cdReset_();
+          cdEditId = c.id;
+          document.getElementById('cdName').value = c.name;
+          document.getElementById('cdLink').value = c.link;
+          cdPreview_(c.photo);
+          document.getElementById('cdFormTitle').textContent = 'Editing ' + c.name;
+          document.getElementById('cdSaveBtn').textContent = 'Save changes';
+          document.getElementById('cdCancelBtn').style.display = 'inline-block';
+          document.getElementById('cdFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if(!confirm('Remove ' + c.name + ' from the chat directory?')) return;
+        cnRun_('removeChatContact', { token: cnToken, id: c.id }, 30000).then(function(res){
+          if(!res || !res.ok) throw cnServerError_(res, 'Could not remove');
+          cdItems = res.items;
+          cdReset_();
+          cdRender_();
+          cdMsg_('Removed ' + c.name + '.', 'success');
+        }).catch(cdFail_);
+      });
+      setTimeout(cdLoad_, 0);
+    })();
+
     function submitFacilityCheck(facility){
       var roomType = document.getElementById('roomType_' + facility).value;
       var bed = document.getElementById('roomBed_' + facility).value;
@@ -9590,6 +9758,9 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('adminTabsCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminUsersCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminStaffCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminContactsCard').style.display = sup ? 'block' : 'none';
+      if(sup) cdRender_();
+      else document.getElementById('cdAdminList').innerHTML = '';
       if(!sup) dirClear_();
       else if(!dirPeople && document.getElementById('tab-admin').classList.contains('active')) dirLoad_();
       document.getElementById('adminNoticeCard').style.display = admin && !sup ? 'block' : 'none';

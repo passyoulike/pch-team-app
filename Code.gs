@@ -2081,6 +2081,102 @@ function removeChat(data) {
   }
 }
 
+// ----- Chat panel directory: contacts with a photo and a link, managed by a superuser -----
+// Sheet 'Chat Directory': ID, NAME, LINK, PHOTO (a small picture kept as text). Everyone can read it.
+var CD_SHEET_NAME_ = 'Chat Directory';
+var CD_HEADERS_ = ['ID', 'NAME', 'LINK', 'PHOTO'];
+var CD_FIRST_ = [['Junesa HR', 'https://www.facebook.com/junesa.fecha'], ['Shairo', 'https://www.facebook.com/shyrowgems']];
+
+function cdSheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(CD_SHEET_NAME_);
+  if (sheet) return sheet;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(CD_SHEET_NAME_);
+    if (sheet) return sheet;
+    sheet = ss.insertSheet(CD_SHEET_NAME_);
+    var rows = [CD_HEADERS_].concat(CD_FIRST_.map(function(c) { return [Utilities.getUuid(), c[0], c[1], '']; }));
+    sheet.getRange(1, 1, rows.length, CD_HEADERS_.length).setValues(rows);
+    sheet.setFrozenRows(1);
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cdList_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, CD_HEADERS_.length).getValues()
+    .filter(function(r) { return r[0] && r[1]; })
+    .map(function(r) { return { id: String(r[0]), name: String(r[1]), link: String(r[2]), photo: String(r[3] || '') }; });
+}
+
+function getChatDirectory() {
+  return { ok: true, items: cdList_(cdSheet_()) };
+}
+
+// Adds a contact (no id) or changes one. photo: a new picture, '' to take it off, left out to keep it.
+function saveChatContact(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var name = (data.name || '').toString().replace(/\s+/g, ' ').trim().slice(0, 40);
+  var link = (data.link || '').toString().trim();
+  if (!name) return { ok: false, error: 'Type the name.' };
+  if (link.length > 300 || !/^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(link)) return { ok: false, error: 'The link must start with https:// (for example https://www.facebook.com/name).' };
+  var photo = data.photo;
+  if (typeof photo === 'string' && photo && !(photo.length <= 45000 && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(photo))) return { ok: false, error: 'That picture could not be used. Try a smaller JPG or PNG.' };
+  var sheet = cdSheet_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var items = cdList_(sheet);
+    var id = (data.id || '').toString();
+    var row = 0;
+    if (id) {
+      var ids = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 1).getValues();
+      for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) { row = i + 2; break; }
+      if (!row) return { ok: false, error: 'That contact was not found. Please refresh.' };
+    } else {
+      if (items.length >= 40) return { ok: false, error: 'The directory is full (40 contacts).' };
+      id = Utilities.getUuid();
+      row = sheet.getLastRow() + 1;
+    }
+    var keep = items.filter(function(x) { return x.id === id; })[0];
+    var range = sheet.getRange(row, 1, 1, CD_HEADERS_.length);
+    range.setNumberFormats([['@', '@', '@', '@']]);
+    range.setValues([[id, name, link, typeof photo === 'string' ? photo : (keep ? keep.photo : '')]]);
+    SpreadsheetApp.flush();
+    return { ok: true, items: cdList_(sheet) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeChatContact(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var id = (data.id || '').toString();
+  var sheet = cdSheet_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var last = sheet.getLastRow();
+    var ids = last < 2 ? [] : sheet.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) !== id) continue;
+      sheet.deleteRow(i + 2);
+      SpreadsheetApp.flush();
+      return { ok: true, items: cdList_(sheet) };
+    }
+    return { ok: false, error: 'That contact was not found. Please refresh.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getRegisterNames() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
