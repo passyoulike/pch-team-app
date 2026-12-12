@@ -2762,7 +2762,7 @@
       <div class="att-subtab active" id="attsub-monitor">
 
       <div class="section-label" style="margin-top:0;">Attendance Monitoring</div>
-      <div class="desc" style="padding:0 4px 6px;">Dates run continuously from Dec 1, 2026 in 15-day periods. Absences, Late and Reliever count the period shown; "total" is everything since Dec 1.</div>
+      <div class="desc" style="padding:0 4px 6px;">November 2026 is one 30-day list; from Dec 1, 2026 dates run in 15-day periods. Absences, Late and Reliever count the dates shown; "total" is everything since Nov 1.</div>
 
       <div class="att-controls">
         <span class="field-label" style="margin:0;">Period</span>
@@ -7741,6 +7741,7 @@ function roomsSaveAllFacilityFlags_(){
     // ===== ATTENDANCE MONITORING (everyone views; admins mark) =====
     var ATT_START = '2026-12-01';
     var ATT_DAYS = 15;
+    var ATT_NOV = '2026-11-01'; // November is one 30-day block, before the 15-day periods
     var ATT_MARKS = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
     var attStart = '';
     var attData = null;
@@ -7756,7 +7757,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function attPeriodLabel_(startKey){
-      var endKey = attKey_(attDayNum_(startKey) + ATT_DAYS - 1);
+      var endKey = attKey_(attDayNum_(startKey) + (startKey === ATT_NOV ? 30 : ATT_DAYS) - 1);
       var sameYear = startKey.slice(0, 4) === endKey.slice(0, 4);
       var first = attFmt_(startKey, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
       return first + ' - ' + attFmt_(endKey, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -7765,7 +7766,7 @@ function roomsSaveAllFacilityFlags_(){
     function attFillPeriods_(){
       var idx = attCurrentIndex_();
       var count = Math.max(idx + 7, 12);
-      var h = '';
+      var h = '<option value="' + ATT_NOV + '">' + attPeriodLabel_(ATT_NOV) + '</option>';
       for(var i = 0; i < count; i++){
         var key = attKey_(attDayNum_(ATT_START) + i * ATT_DAYS);
         h += '<option value="' + key + '">' + attPeriodLabel_(key) + (i === idx && cnToday_() >= ATT_START ? '  (current)' : '') + '</option>';
@@ -8305,7 +8306,7 @@ function roomsSaveAllFacilityFlags_(){
       people.forEach(function(p){
         if(!p.id) return;
         Object.keys(p.days).forEach(function(d){
-          if(d < ATT_START || !p.days[d].length) return;
+          if(d < ATT_NOV || !p.days[d].length) return;
           var key = p.id + '|' + d;
           if(!byKey[key]){ byKey[key] = { id: p.id, date: d, times: [] }; entries.push(byKey[key]); }
           p.days[d].forEach(function(t){ if(byKey[key].times.indexOf(t) === -1) byKey[key].times.push(t); });
@@ -8319,7 +8320,7 @@ function roomsSaveAllFacilityFlags_(){
     function attBioSave_(){
       if(!attBio) return;
       var entries = attBioEntries_(attBio.people);
-      if(!entries.length){ attBioMsg_('Nothing to save: no matched logs from Dec 1, 2026 onward.', 'error'); return; }
+      if(!entries.length){ attBioMsg_('Nothing to save: no matched logs from Nov 1, 2026 onward.', 'error'); return; }
       var links = attBio.people.filter(function(p){ return p.id && !p.auto; }).map(function(p){ return { id: p.id, bio: p.name }; });
       var start = entries.map(function(e){ return e.date; }).sort()[0];
       var btn = document.getElementById('attBioSaveBtn');
@@ -8328,7 +8329,7 @@ function roomsSaveAllFacilityFlags_(){
         attBioClear_();
         attBioMsg_('Saved ' + res.count + ' day log' + (res.count === 1 ? '' : 's') + '.' + (res.late ? ' ' + res.late + ' marked Late.' : '') + (res.kept ? ' ' + res.kept + ' kept their existing mark.' : ''), 'success');
         if(!Object.keys(attPending).length){
-          attStart = attKey_(attDayNum_(ATT_START) + Math.floor((attDayNum_(start) - attDayNum_(ATT_START)) / ATT_DAYS) * ATT_DAYS);
+          attStart = start < ATT_START ? ATT_NOV : attKey_(attDayNum_(ATT_START) + Math.floor((attDayNum_(start) - attDayNum_(ATT_START)) / ATT_DAYS) * ATT_DAYS);
           attFillPeriods_();
         }
         attLoad_();
@@ -8450,7 +8451,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function irShowAttendance_(){
       var p = irPerson_();
-      document.getElementById('irAttSummary').textContent = p ? irAttendanceText_() + ' Since Dec 1: ' + p.totalAbsent + ' absent, ' + p.totalLate + ' late.' : '';
+      document.getElementById('irAttSummary').textContent = p ? irAttendanceText_() + ' Since Nov 1: ' + p.totalAbsent + ' absent, ' + p.totalLate + ' late.' : '';
       document.getElementById('irAttBtn').style.display = p ? 'inline-block' : 'none';
     }
 

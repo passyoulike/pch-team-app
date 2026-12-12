@@ -3174,6 +3174,9 @@ var ATT_STAFF_SHEET_ = 'Attendance Staff';
 var ATT_MARKS_SHEET_ = 'Attendance Marks';
 var ATT_START_ = '2026-12-01';
 var ATT_PERIOD_DAYS_ = 15;
+// November 2026, before the 15-day periods began, is one block of 30 days.
+var ATT_NOV_ = '2026-11-01';
+var ATT_NOV_DAYS_ = 30;
 var ATT_MARKS_ = ['', 'P', 'A', 'L', 'R', 'OFF', 'LV'];
 
 function attDayNumber_(key) {
@@ -3190,11 +3193,10 @@ function attDateKey_(dayNumber) {
   return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
 }
 
-// Dates the sheet accepts: from Dec 1, 2026 up to five years after.
+// Dates the sheet accepts: from Nov 1, 2026 up to five years after Dec 1, 2026.
 function attValidDate_(key) {
   var n = attDayNumber_(key);
-  var start = attDayNumber_(ATT_START_);
-  return n >= start && n < start + 366 * 5;
+  return n >= attDayNumber_(ATT_NOV_) && n < attDayNumber_(ATT_START_) + 366 * 5;
 }
 
 function attCleanName_(v) {
@@ -3348,10 +3350,12 @@ function attHasLate_(day) {
 function getAttendance(opts) {
   opts = opts || {};
   var start = (opts.start || ATT_START_).toString();
-  if (!attValidDate_(start) || (attDayNumber_(start) - attDayNumber_(ATT_START_)) % ATT_PERIOD_DAYS_ !== 0) start = ATT_START_;
+  var isNov = start === ATT_NOV_;
+  if (!isNov && (!attValidDate_(start) || start < ATT_START_ || (attDayNumber_(start) - attDayNumber_(ATT_START_)) % ATT_PERIOD_DAYS_ !== 0)) start = ATT_START_;
+  var days = isNov ? ATT_NOV_DAYS_ : ATT_PERIOD_DAYS_;
   var first = attDayNumber_(start);
   var dates = [];
-  for (var i = 0; i < ATT_PERIOD_DAYS_; i++) dates.push(attDateKey_(first + i));
+  for (var i = 0; i < days; i++) dates.push(attDateKey_(first + i));
 
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var staff = attReadStaff_(attStaffSheet_(ss));
@@ -3405,7 +3409,7 @@ function getAttendance(opts) {
 
   var list = staff.map(function(s) { return byId[s.id]; });
   list.sort(function(a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : (x > y ? 1 : 0); });
-  return { ok: true, start: start, firstDate: ATT_START_, periodDays: ATT_PERIOD_DAYS_, dates: dates, staff: list, irShown: irShown };
+  return { ok: true, start: start, firstDate: ATT_NOV_, periodDays: days, dates: dates, staff: list, irShown: irShown };
 }
 
 function saveAttendanceMarks(data) {
