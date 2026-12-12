@@ -2001,7 +2001,7 @@
       <div class="chat-tabs"><button type="button" class="chat-tab active" data-chatview="chat" onclick="chatView_('chat')">Chat</button><button type="button" class="chat-tab" data-chatview="dir" onclick="chatView_('dir')">Directory</button></div>
       <button type="button" class="chat-close" onclick="chatToggle_(false)" title="Hide the chat">&times;</button>
     </div>
-    <div id="chatViewDir" style="display:none;"><div class="desc" style="padding:4px 0 6px;">Tap a name to send a message.</div><div id="chatDirList"><div class="desc" style="padding:4px;">Loading...</div></div></div>
+    <div id="chatViewDir" style="display:none;"><div class="desc" style="padding:4px 0 6px;">Tap a name to send a message.</div><button type="button" class="cn-remark-btn" id="cdManage" style="display:none; margin-bottom:8px;" onclick="cdManage_()">&#10133; Add or edit contacts</button><div id="chatDirList"><div class="desc" style="padding:4px;">Loading...</div></div></div>
     <div id="chatViewChat">
         <div class="chat-card">
           <div class="chat-top"><button type="button" class="chat-sound" id="chatSoundBtn" onclick="chatToggleSound_()">&#128276; Sound on</button></div>
@@ -6200,6 +6200,7 @@ function roomsSaveAllFacilityFlags_(){
       form.style.display = admin ? 'flex' : 'none';
       document.getElementById('chatGate').style.display = admin ? 'none' : 'block';
       document.getElementById('chatLogout').style.display = admin ? 'inline' : 'none';
+      document.getElementById('cdManage').style.display = cnIsSuper_() ? 'inline-block' : 'none';
       if(!admin){
         document.getElementById('chatLoginBox').style.display = 'none';
         document.getElementById('chatOpenLogin').style.display = 'inline-block';
@@ -6282,6 +6283,18 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('chatViewDir').style.display = view === 'dir' ? 'block' : 'none';
       if(view === 'dir') cdLoad_();
       else { var list = document.getElementById('chatList'); list.scrollTop = list.scrollHeight; }
+    }
+
+    // superuser shortcut from the Directory to the form on the Admin tab
+    function cdManage_(){
+      if(!cnIsSuper_()) return;
+      if(window.innerWidth < 1200) chatShow_(false);
+      switchTab('admin');
+      cdReset_();
+      setTimeout(function(){
+        document.getElementById('cdFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('cdName').focus({ preventScroll: true });
+      }, 300);
     }
 
     function cdAvatar_(c){
