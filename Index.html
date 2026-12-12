@@ -1927,6 +1927,36 @@
     .chat-form .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 22px; }
     .chat-top{ display:flex; justify-content:flex-end; margin-bottom:6px; }
     .chat-sound{ border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:4px 12px; font-size:11.5px; font-weight:700; color:#374151; cursor:pointer; }
+    /* chat on the side */
+    .chat-fab{ position:fixed; right:16px; bottom:16px; z-index:60; border:none; border-radius:999px; background:#0e7490; color:#fff; font-weight:800; font-size:14px; padding:13px 18px; cursor:pointer; box-shadow:0 6px 18px rgba(14,116,144,0.4); }
+    .chat-badge{ display:inline-block; min-width:20px; margin-left:4px; padding:1px 6px; border-radius:999px; background:#dc2626; font-size:12px; }
+    .chat-side{ position:fixed; top:0; right:0; bottom:0; z-index:70; width:320px; max-width:100%; box-sizing:border-box; display:flex; flex-direction:column; padding:12px; background:#fff; border-left:1px solid #e5e7eb; box-shadow:-8px 0 24px rgba(16,24,40,0.12); transform:translateX(105%); visibility:hidden; transition:transform .2s; }
+    .chat-side.open{ transform:none; visibility:visible; }
+    body.chat-open .chat-fab{ display:none; }
+    .chat-head{ display:flex; justify-content:space-between; align-items:center; }
+    .chat-head .section-label{ margin:0; }
+    .chat-close{ border:none; background:none; font-size:24px; line-height:1; color:#6b7280; cursor:pointer; padding:2px 6px; }
+    .chat-side .chat-card{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; border:none; padding:0; margin:6px 0 0; }
+    .chat-side .chat-list{ flex:1 1 auto; max-height:none; min-height:0; }
+    .chat-side .chat-form #chatName, .chat-side .chat-form #chatInput, .chat-side #chatLoginBox input{ flex:1 1 100%; }
+    .chat-side .chat-form .submit-btn{ flex:1 1 100%; }
+    @media screen and (min-width:1200px){
+      body.chat-open{ padding-right:332px; }
+      body.chat-open #roomsBoard{ width:min(1300px, calc(100vw - 360px)); margin-left:calc((100% - min(1300px, 100vw - 360px)) / 2); }
+    }
+    @media screen and (min-width:1200px) and (max-width:1560px){
+      body.chat-open .room-columns{ gap:4px; }
+      body.chat-open .room-columns .room-type-group{ padding:3px; }
+      body.chat-open .room-columns .room-wide .room-grid{ gap:4px; }
+      body.chat-open .room-columns .room-tile{ padding:8px 1px; }
+      body.chat-open .room-columns .room-flag-checks{ gap:4px 1px; flex-wrap:nowrap; }
+      body.chat-open .room-columns .room-flag-check{ gap:0; }
+      body.chat-open .room-columns .room-flag-check input{ width:12px; height:12px; }
+      body.chat-open .room-columns .room-flag-icon{ font-size:11px; }
+    }
+    @media print{ .chat-fab, .chat-side{ display:none !important; } body.chat-open{ padding-right:0; } }
+    /* the title keeps its width; the census beside it gives way */
+    @media screen and (min-width:761px){ .header .header-text{ flex:1 0 290px; } .header .header-side{ flex:0 1 700px; } }
     .rooms-legend{ margin-bottom:8px; }
     @media screen and (max-width:600px){ .header .header-text{ margin-top:14px; } .hc-chip span{ font-size:8.5px; } }
     /* a small one-line clock, so the census and alerts get the room */
@@ -1953,6 +1983,33 @@
 </head>
 
 <body>
+
+  <button type="button" class="chat-fab" id="chatFab" onclick="chatToggle_(true)">&#128172; Chat <span class="chat-badge" id="chatBadge" style="display:none;"></span></button>
+  <aside class="chat-side" id="chatSide" aria-label="Chat box">
+    <div class="chat-head"><div class="section-label">Chat Box</div><button type="button" class="chat-close" onclick="chatToggle_(false)" title="Hide the chat">&times;</button></div>
+        <div class="chat-card">
+          <div class="chat-top"><button type="button" class="chat-sound" id="chatSoundBtn" onclick="chatToggleSound_()">&#128276; Sound on</button></div>
+          <div id="chatList" class="chat-list" aria-live="polite"><div class="desc" style="padding:4px;">Loading messages...</div></div>
+          <div id="chatGate">
+            <button type="button" class="cn-remark-btn" id="chatOpenLogin" onclick="chatShowLogin_()" style="margin-top:8px;">&#128274; Admin login to chat</button>
+            <div id="chatLoginBox" style="display:none;">
+              <div class="chat-form">
+                <input type="text" id="chatLoginUser" autocomplete="off" placeholder="Username">
+                <input type="password" id="chatLoginPass" autocomplete="off" placeholder="Password">
+                <button type="button" class="submit-btn" id="chatLoginBtn" onclick="chatLogin_()">Login</button>
+              </div>
+              <div class="status-msg" id="chatLoginMsg"></div>
+            </div>
+          </div>
+          <div class="chat-form" id="chatForm" style="display:none;">
+            <input type="text" id="chatName" maxlength="30" autocomplete="off" placeholder="Your name (optional)">
+            <input type="text" id="chatInput" maxlength="300" autocomplete="off" placeholder="Type a message">
+            <button type="button" class="submit-btn" id="chatSendBtn" onclick="chatSend_()">Send</button>
+          </div>
+          <div class="status-msg" id="chatStatus"></div>
+          <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this; an admin login is needed to write. Do not type patient names. <a href="#" id="chatLogout" style="display:none;" onclick="cnLogout_(); return false;">Log out</a></div>
+        </div>
+  </aside>
 
   <div class="container">
 
@@ -2599,30 +2656,6 @@
 
       <!-- CURRENT STATUS SUB-TAB -->
       <div class="census-subtab active" id="censussub-current">
-
-        <div class="section-label">Chat Box</div>
-        <div class="chat-card">
-          <div class="chat-top"><button type="button" class="chat-sound" id="chatSoundBtn" onclick="chatToggleSound_()">&#128276; Sound on</button></div>
-          <div id="chatList" class="chat-list" aria-live="polite"><div class="desc" style="padding:4px;">Loading messages...</div></div>
-          <div id="chatGate">
-            <button type="button" class="cn-remark-btn" id="chatOpenLogin" onclick="chatShowLogin_()" style="margin-top:8px;">&#128274; Admin login to chat</button>
-            <div id="chatLoginBox" style="display:none;">
-              <div class="chat-form">
-                <input type="text" id="chatLoginUser" autocomplete="off" placeholder="Username">
-                <input type="password" id="chatLoginPass" autocomplete="off" placeholder="Password">
-                <button type="button" class="submit-btn" id="chatLoginBtn" onclick="chatLogin_()">Login</button>
-              </div>
-              <div class="status-msg" id="chatLoginMsg"></div>
-            </div>
-          </div>
-          <div class="chat-form" id="chatForm" style="display:none;">
-            <input type="text" id="chatName" maxlength="30" autocomplete="off" placeholder="Your name (optional)">
-            <input type="text" id="chatInput" maxlength="300" autocomplete="off" placeholder="Type a message">
-            <button type="button" class="submit-btn" id="chatSendBtn" onclick="chatSend_()">Send</button>
-          </div>
-          <div class="status-msg" id="chatStatus"></div>
-          <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this; an admin login is needed to write. Do not type patient names. <a href="#" id="chatLogout" style="display:none;" onclick="cnLogout_(); return false;">Log out</a></div>
-        </div>
 
         <div class="section-label">Current Room Status</div>
         <div id="roomsLegend" class="room-legend rooms-legend"></div>
@@ -5995,6 +6028,32 @@ function roomsSaveAllFacilityFlags_(){
     var chatItems = null;
     var chatBusy = false;
     var chatShownKey = '';
+    var chatOpen = false;
+    var chatUnread = 0;
+
+    function chatBadge_(){
+      var b = document.getElementById('chatBadge');
+      b.textContent = chatUnread;
+      b.style.display = chatUnread ? 'inline-block' : 'none';
+    }
+
+    function chatShow_(open){
+      chatOpen = open;
+      document.getElementById('chatSide').classList.toggle('open', open);
+      document.body.classList.toggle('chat-open', open);
+      if(open){
+        chatUnread = 0;
+        chatBadge_();
+        var list = document.getElementById('chatList');
+        list.scrollTop = list.scrollHeight;
+      }
+    }
+
+    // opened or hidden by the person: remember it on this device
+    function chatToggle_(open){
+      chatShow_(open);
+      cnStore.set('chat:open', open ? 'yes' : 'no');
+    }
     var chatSeen = null;      // ids already on screen, so only new messages ring
     var chatSoundOn = true;
     var chatAudio = null;
@@ -6031,9 +6090,12 @@ function roomsSaveAllFacilityFlags_(){
 
     // Rings once when a message arrives that was not there before.
     function chatNotify_(items){
-      var fresh = false, seen = chatSeen || {};
-      items.forEach(function(m){ if(!seen[m.id]){ fresh = true; seen[m.id] = true; } });
-      if(chatSeen && fresh) chatBeep_();
+      var fresh = 0, seen = chatSeen || {};
+      items.forEach(function(m){ if(!seen[m.id]){ fresh++; seen[m.id] = true; } });
+      if(chatSeen && fresh){
+        chatBeep_();
+        if(!chatOpen){ chatUnread += fresh; chatBadge_(); }
+      }
       chatSeen = seen;
     }
 
@@ -6163,6 +6225,8 @@ function roomsSaveAllFacilityFlags_(){
       setTimeout(function(){
         cnStore.get('chat:sound').then(function(v){ chatSoundOn = v !== 'off'; chatSoundLabel_(); });
         cnStore.get('chat:name').then(function(n){ if(n) document.getElementById('chatName').value = n; });
+        // beside the page on a wide screen, tucked away on a phone, unless chosen otherwise
+        cnStore.get('chat:open').then(function(v){ chatShow_(v ? v === 'yes' : window.innerWidth >= 1300); });
         chatLoad_();
       }, 0);
       setInterval(chatLoad_, 15000);
