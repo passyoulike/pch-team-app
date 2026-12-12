@@ -1999,9 +1999,10 @@ function removeStaffEntry(data) {
 }
 
 // ----- Census chat box: a short message board everyone sees -----
-// Sheet 'Census Chat': ID, TIME, NAME, MESSAGE, REMOVED BY. Removed messages stay in the sheet.
+// Sheet 'Census Chat': ID, TIME, NAME, MESSAGE, REMOVED BY, POSTED BY. Removed messages stay in the sheet.
+// Everyone can read; posting needs an admin login.
 var CHAT_SHEET_NAME_ = 'Census Chat';
-var CHAT_HEADERS_ = ['ID', 'TIME', 'NAME', 'MESSAGE', 'REMOVED BY'];
+var CHAT_HEADERS_ = ['ID', 'TIME', 'NAME', 'MESSAGE', 'REMOVED BY', 'POSTED BY'];
 var CHAT_SHOWN_ = 50;
 
 function chatSheet_() {
@@ -2035,18 +2036,21 @@ function getChat() {
 
 function postChat(data) {
   data = data || {};
+  if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var user = cnTokenUser_(data.token);
   var clean = function(v, max) { return (v === null || v === undefined ? '' : v).toString().replace(/\s+/g, ' ').trim().slice(0, max); };
   var text = clean(data.text, 300);
   if (!text) return { ok: false, error: 'Type a message first.' };
-  var name = clean(data.name, 30) || 'Staff';
+  var name = clean(data.name, 30) || clean(user, 30) || 'Admin';
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sheet = chatSheet_();
+    if (!sheet.getRange(1, CHAT_HEADERS_.length).getValue()) sheet.getRange(1, 1, 1, CHAT_HEADERS_.length).setValues([CHAT_HEADERS_]);
     var row = sheet.getLastRow() + 1;
     var range = sheet.getRange(row, 1, 1, CHAT_HEADERS_.length);
-    range.setNumberFormats([['@', '@', '@', '@', '@']]);
-    range.setValues([[Utilities.getUuid(), Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm'), name, text, '']]);
+    range.setNumberFormats([['@', '@', '@', '@', '@', '@']]);
+    range.setValues([[Utilities.getUuid(), Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm'), name, text, '', user]]);
     SpreadsheetApp.flush();
     return { ok: true, items: chatList_(sheet) };
   } finally {

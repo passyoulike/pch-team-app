@@ -1925,6 +1925,8 @@
     .chat-form #chatName{ flex:0 1 140px; }
     .chat-form #chatInput{ flex:1 1 220px; }
     .chat-form .submit-btn{ flex:0 0 auto; width:auto; margin:0; padding:10px 22px; }
+    .chat-top{ display:flex; justify-content:flex-end; margin-bottom:6px; }
+    .chat-sound{ border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:4px 12px; font-size:11.5px; font-weight:700; color:#374151; cursor:pointer; }
     .rooms-legend{ margin-bottom:8px; }
     @media screen and (max-width:600px){ .header .header-text{ margin-top:30px; } .hc-chip span{ font-size:8.5px; } }
 </style>
@@ -2581,14 +2583,26 @@
 
         <div class="section-label">Chat Box</div>
         <div class="chat-card">
+          <div class="chat-top"><button type="button" class="chat-sound" id="chatSoundBtn" onclick="chatToggleSound_()">&#128276; Sound on</button></div>
           <div id="chatList" class="chat-list" aria-live="polite"><div class="desc" style="padding:4px;">Loading messages...</div></div>
-          <div class="chat-form">
+          <div id="chatGate">
+            <button type="button" class="cn-remark-btn" id="chatOpenLogin" onclick="chatShowLogin_()" style="margin-top:8px;">&#128274; Admin login to chat</button>
+            <div id="chatLoginBox" style="display:none;">
+              <div class="chat-form">
+                <input type="text" id="chatLoginUser" autocomplete="off" placeholder="Username">
+                <input type="password" id="chatLoginPass" autocomplete="off" placeholder="Password">
+                <button type="button" class="submit-btn" id="chatLoginBtn" onclick="chatLogin_()">Login</button>
+              </div>
+              <div class="status-msg" id="chatLoginMsg"></div>
+            </div>
+          </div>
+          <div class="chat-form" id="chatForm" style="display:none;">
             <input type="text" id="chatName" maxlength="30" autocomplete="off" placeholder="Your name (optional)">
             <input type="text" id="chatInput" maxlength="300" autocomplete="off" placeholder="Type a message">
             <button type="button" class="submit-btn" id="chatSendBtn" onclick="chatSend_()">Send</button>
           </div>
           <div class="status-msg" id="chatStatus"></div>
-          <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this. Do not type patient names.</div>
+          <div class="desc" style="margin:4px 0 0;">Everyone who opens the app can read this; an admin login is needed to write. Do not type patient names. <a href="#" id="chatLogout" style="display:none;" onclick="cnLogout_(); return false;">Log out</a></div>
         </div>
 
         <div class="section-label">Current Room Status</div>
@@ -3233,6 +3247,10 @@
       });
       if(tab === 'rooms' && !roomsLoaded){
         loadRoomsData();
+      }
+      if(tab === 'rooms'){
+        var chatBox = document.getElementById('chatList');
+        if(chatBox) chatBox.scrollTop = chatBox.scrollHeight;
       }
       if(tab === 'endorsement' && !dailyReportsLoaded){
         loadDailyReports();
@@ -5958,6 +5976,59 @@ function roomsSaveAllFacilityFlags_(){
     var chatItems = null;
     var chatBusy = false;
     var chatShownKey = '';
+    var chatSeen = null;      // ids already on screen, so only new messages ring
+    var chatSoundOn = true;
+    var chatAudio = null;
+
+    // Browsers only allow sound after the person has tapped or typed on the page once.
+    function chatUnlock_(){
+      try {
+        if(!chatAudio){
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if(Ctx) chatAudio = new Ctx();
+        }
+        if(chatAudio && chatAudio.state === 'suspended') chatAudio.resume();
+      } catch(e){}
+    }
+
+    function chatBeep_(){
+      if(!chatSoundOn || !chatAudio) return;
+      try {
+        var now = chatAudio.currentTime;
+        [[880, 0], [1175, 0.18], [880, 0.55], [1175, 0.73]].forEach(function(n){
+          var osc = chatAudio.createOscillator(), gain = chatAudio.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = n[0];
+          gain.gain.setValueAtTime(0.0001, now + n[1]);
+          gain.gain.exponentialRampToValueAtTime(0.35, now + n[1] + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + 0.17);
+          osc.connect(gain);
+          gain.connect(chatAudio.destination);
+          osc.start(now + n[1]);
+          osc.stop(now + n[1] + 0.18);
+        });
+      } catch(e){}
+    }
+
+    // Rings once when a message arrives that was not there before.
+    function chatNotify_(items){
+      var fresh = false, seen = chatSeen || {};
+      items.forEach(function(m){ if(!seen[m.id]){ fresh = true; seen[m.id] = true; } });
+      if(chatSeen && fresh) chatBeep_();
+      chatSeen = seen;
+    }
+
+    function chatSoundLabel_(){
+      document.getElementById('chatSoundBtn').innerHTML = chatSoundOn ? '&#128276; Sound on' : '&#128277; Sound off';
+    }
+
+    function chatToggleSound_(){
+      chatSoundOn = !chatSoundOn;
+      cnStore.set('chat:sound', chatSoundOn ? 'on' : 'off');
+      chatSoundLabel_();
+      chatUnlock_();
+      chatBeep_();
+    }
 
     function chatMsg_(text, cls){
       var el = document.getElementById('chatStatus');
@@ -5982,12 +6053,39 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function chatLoad_(){
-      if(chatBusy || document.hidden || !document.getElementById('tab-rooms').classList.contains('active')) return;
+      if(chatBusy) return;
       chatBusy = true;
       cnRun_('getChat', null, 30000).then(function(res){
         chatBusy = false;
-        if(res && res.ok){ chatItems = res.items; chatRender_(); }
+        if(res && res.ok){ chatNotify_(res.items); chatItems = res.items; chatRender_(); }
       }).catch(function(){ chatBusy = false; });
+    }
+
+    function chatShowLogin_(){
+      document.getElementById('chatLoginBox').style.display = 'block';
+      document.getElementById('chatOpenLogin').style.display = 'none';
+      document.getElementById('chatLoginUser').focus();
+    }
+
+    function chatLogin_(){
+      adminLogin_({ user: 'chatLoginUser', pass: 'chatLoginPass', msg: 'chatLoginMsg', btn: 'chatLoginBtn' }, function(){
+        document.getElementById('chatInput').focus();
+      });
+    }
+
+    // Writing needs an admin login; reading does not.
+    function chatApplyAuth_(){
+      var form = document.getElementById('chatForm');
+      if(!form) return;
+      var admin = cnHasToken_();
+      form.style.display = admin ? 'flex' : 'none';
+      document.getElementById('chatGate').style.display = admin ? 'none' : 'block';
+      document.getElementById('chatLogout').style.display = admin ? 'inline' : 'none';
+      if(!admin){
+        document.getElementById('chatLoginBox').style.display = 'none';
+        document.getElementById('chatOpenLogin').style.display = 'inline-block';
+      }
+      chatRender_();
     }
 
     function chatSend_(){
@@ -5999,10 +6097,13 @@ function roomsSaveAllFacilityFlags_(){
       btn.disabled = true;
       chatMsg_('Sending...', '');
       cnStore.set('chat:name', name.value.trim());
-      cnRun_('postChat', { name: name.value.trim(), text: text }, 30000).then(function(res){
+      cnRun_('postChat', { token: cnToken, name: name.value.trim(), text: text }, 30000).then(function(res){
         btn.disabled = false;
         if(!res || !res.ok) throw cnServerError_(res, 'Not sent');
         if(input.value.trim() === text) input.value = '';
+        // your own message does not ring
+        chatSeen = chatSeen || {};
+        res.items.forEach(function(m){ chatSeen[m.id] = true; });
         chatItems = res.items;
         chatRender_();
         var box = document.getElementById('chatList');
@@ -6010,11 +6111,20 @@ function roomsSaveAllFacilityFlags_(){
         chatMsg_('');
       }).catch(function(err){
         btn.disabled = false;
+        if(err && err.code === 'LOGIN_REQUIRED'){
+          cnClearToken_();
+          cnApplyAuth_();
+          chatMsg_('Your login expired. Log in again, then press Send (your message is kept).', 'error');
+          return;
+        }
         chatMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Not sent. Check your connection and try again.', 'error');
       });
     }
 
     (function chatBoot_(){
+      document.getElementById('chatLoginBox').addEventListener('keydown', function(e){
+        if(e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); chatLogin_(); }
+      });
       document.getElementById('chatInput').addEventListener('keydown', function(e){
         if(e.key === 'Enter'){ e.preventDefault(); chatSend_(); }
       });
@@ -6028,8 +6138,11 @@ function roomsSaveAllFacilityFlags_(){
           chatRender_();
         }).catch(function(){ chatMsg_('Could not remove the message.', 'error'); });
       });
+      document.addEventListener('pointerdown', chatUnlock_);
+      document.addEventListener('keydown', chatUnlock_);
       // the local store and login are set up further down the page, so start on the next turn
       setTimeout(function(){
+        cnStore.get('chat:sound').then(function(v){ chatSoundOn = v !== 'off'; chatSoundLabel_(); });
         cnStore.get('chat:name').then(function(n){ if(n) document.getElementById('chatName').value = n; });
         chatLoad_();
       }, 0);
@@ -9386,6 +9499,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function adminApplyAuth_(){
       hrApplyAuth_();
+      chatApplyAuth_();
       var admin = cnHasToken_(), sup = cnIsSuper_();
       var card = document.getElementById('adminLoginCard');
       if(!card) return;
