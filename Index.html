@@ -1983,6 +1983,13 @@
     .pf-name{ font-size:20px; font-weight:800; color:#111827; }
     .pf-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
     @media screen and (max-width:600px){ .header-user{ right:160px; top:5px; } }
+    .ac-row{ display:flex; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid #eef0f3; }
+    .ac-main{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; font-size:12px; color:#4b5563; overflow-wrap:anywhere; }
+    .ac-main strong{ font-size:13.5px; color:#111827; }
+    .ac-main em{ color:#9ca3af; font-style:normal; }
+    .ac-main em.ac-none{ color:#b91c1c; font-weight:700; }
+    .ac-row button{ flex:0 0 auto; border:1px solid #0e7490; background:#fff; color:#0e7490; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .ac-row button.dir-del{ border-color:#fca5a5; color:#dc2626; }
     .rooms-legend{ margin-bottom:8px; }
     @media screen and (max-width:600px){ .header .header-text{ margin-top:14px; } .hc-chip span{ font-size:8.5px; } }
     /* a small one-line clock, so the census and alerts get the room */
@@ -2607,6 +2614,7 @@
         <button type="button" class="tab-btn active" data-asub="staff" onclick="switchAdminSub_('staff')">Staff</button>
         <button type="button" class="tab-btn" data-asub="chat" onclick="switchAdminSub_('chat')">Chat</button>
         <button type="button" class="tab-btn" data-asub="tabs" onclick="switchAdminSub_('tabs')">Tabs</button>
+        <button type="button" class="tab-btn" data-asub="accounts" onclick="switchAdminSub_('accounts'); acLoad_();">Accounts</button>
         <button type="button" class="tab-btn" data-asub="admins" onclick="switchAdminSub_('admins')">Admins</button>
       </div>
 
@@ -2662,6 +2670,30 @@
         <button class="submit-btn" id="adminSaveBtn" type="button" onclick="adminTabSave_()">Save</button>
         <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original order and names, show all</button>
         <div class="status-msg" id="adminTabMsg"></div>
+      </div>
+      </div>
+
+      <div class="admin-sub" id="adminsub-accounts">
+      <div id="adminAccountsCard" class="form-card" style="display:none;">
+        <div class="section-label" style="margin-top:0;">Staff Accounts</div>
+        <div class="desc" style="padding:0 4px 8px;">The logins for the staff portal. Passwords are kept scrambled, so they cannot be shown: type a new one to set or reset it. Staff with an email on the Register sheet can also make their own account from the login page. <a href="#" onclick="acLoad_(); return false;">Refresh</a></div>
+        <div class="field-label" id="acFormTitle">Add an account</div>
+        <div class="dir-form">
+          <input type="text" id="acName" maxlength="80" autocomplete="off" placeholder="Name">
+          <input type="text" id="acUser" maxlength="30" autocomplete="off" placeholder="Username">
+          <input type="email" id="acEmail" maxlength="120" autocomplete="off" placeholder="Email">
+          <input type="password" id="acPass" maxlength="64" autocomplete="new-password" placeholder="Password (8 or more)">
+        </div>
+        <label class="dir-only"><input type="checkbox" id="acShow" onchange="document.getElementById('acPass').type = this.checked ? 'text' : 'password'"> Show the password I type</label>
+        <div class="dir-form" style="margin-top:8px;">
+          <button type="button" class="submit-btn" id="acSaveBtn" onclick="acSave_()">Add account</button>
+          <button type="button" class="dir-cancel" id="acCancelBtn" onclick="acReset_()" style="display:none;">Cancel</button>
+        </div>
+        <div class="status-msg" id="acMsg"></div>
+        <input type="text" id="acSearch" autocomplete="off" placeholder="Search name, username or email" oninput="acRender_()">
+        <label class="dir-only"><input type="checkbox" id="acNoAccount" onchange="acRender_()"> Show only those without an account</label>
+        <div class="desc" id="acCount" style="padding:4px;"></div>
+        <div id="acList"></div>
       </div>
       </div>
 
@@ -9882,6 +9914,8 @@ function roomsSaveAllFacilityFlags_(){
       card.style.display = admin ? 'none' : 'block';
       document.getElementById('adminTabsCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminUsersCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminAccountsCard').style.display = sup ? 'block' : 'none';
+      if(!sup) acClear_();
       document.getElementById('adminSubTabs').style.display = sup ? 'flex' : 'none';
       document.getElementById('adminStaffCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminContactsCard').style.display = sup ? 'block' : 'none';
@@ -10133,6 +10167,131 @@ function roomsSaveAllFacilityFlags_(){
       document.querySelectorAll('#adminSubTabs .tab-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-asub') === sub); });
       document.querySelectorAll('.admin-sub').forEach(function(p){ p.classList.toggle('active', p.id === 'adminsub-' + sub); });
     }
+
+    // ----- Admin tab > Accounts: name, username, email and password (superuser only) -----
+    var acItems = null;
+    var acEdit = null;
+
+    function acMsg_(text, cls){
+      var el = document.getElementById('acMsg');
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function acFail_(err, fallback){
+      if(err && err.code === 'LOGIN_REQUIRED'){ cnClearToken_(); cnApplyAuth_(); return; }
+      acMsg_((err && err.message && err.message !== 'Timed out') ? err.message : fallback, 'error');
+    }
+
+    // personal details: wipe them from the page when the superuser session ends
+    function acClear_(){
+      acItems = null;
+      var list = document.getElementById('acList');
+      if(!list) return;
+      list.innerHTML = '';
+      document.getElementById('acCount').textContent = '';
+      acReset_();
+    }
+
+    function acLoad_(){
+      if(!cnIsSuper_()) return;
+      if(!acItems) document.getElementById('acList').innerHTML = '<div class="desc" style="padding:0 4px;">Loading...</div>';
+      cnRun_('listAccounts', { token: cnToken }, 60000).then(function(res){
+        if(!cnIsSuper_()) return;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not load the accounts');
+        acItems = res.items;
+        acRender_();
+      }).catch(function(err){
+        if(!acItems) document.getElementById('acList').innerHTML = '';
+        acFail_(err, 'Could not load the accounts. Check your connection.');
+      });
+    }
+
+    function acRender_(){
+      if(!acItems) return;
+      var q = document.getElementById('acSearch').value.toLowerCase().trim();
+      var without = document.getElementById('acNoAccount').checked;
+      var made = acItems.filter(function(x){ return x.hasAccount; }).length;
+      var h = '';
+      acItems.forEach(function(x, i){
+        if(without && x.hasAccount) return;
+        if(q && (x.name + ' ' + x.username + ' ' + x.email).toLowerCase().indexOf(q) === -1) return;
+        h += '<div class="ac-row" data-i="' + i + '"><div class="ac-main"><strong>' + escapeHtml_(x.name) + '</strong>' +
+          '<span>Username: ' + (x.username ? escapeHtml_(x.username) : '<em>none</em>') + '</span>' +
+          '<span>Email: ' + (x.email ? escapeHtml_(x.email) : '<em>none</em>') + '</span>' +
+          '<span>Password: ' + (x.hasPassword ? 'set' : '<em class="ac-none">not set</em>') + (x.lastLogin ? ' &middot; last login ' + escapeHtml_(x.lastLogin) : '') + '</span></div>' +
+          (x.hasAccount ? '<button type="button" data-ac="edit">Edit</button><button type="button" class="dir-del" data-ac="del">Remove</button>' : '<button type="button" data-ac="make">Create account</button>') + '</div>';
+      });
+      document.getElementById('acCount').textContent = acItems.length + ' people, ' + made + ' with an account';
+      document.getElementById('acList').innerHTML = h || '<div class="desc" style="padding:0 4px;">No one found.</div>';
+    }
+
+    function acReset_(){
+      acEdit = null;
+      ['acName', 'acUser', 'acEmail', 'acPass'].forEach(function(id){ document.getElementById(id).value = ''; });
+      document.getElementById('acPass').type = 'password';
+      document.getElementById('acShow').checked = false;
+      document.getElementById('acFormTitle').textContent = 'Add an account';
+      document.getElementById('acSaveBtn').textContent = 'Add account';
+      document.getElementById('acCancelBtn').style.display = 'none';
+      document.getElementById('acPass').placeholder = 'Password (8 or more)';
+      acMsg_('');
+    }
+
+    function acStart_(x, isNew){
+      acReset_();
+      acEdit = isNew ? { key: '' } : { key: x.key };
+      document.getElementById('acName').value = x.name;
+      document.getElementById('acUser').value = x.username;
+      document.getElementById('acEmail').value = x.email;
+      document.getElementById('acFormTitle').textContent = (isNew ? 'New account for ' : 'Editing ') + x.name;
+      document.getElementById('acSaveBtn').textContent = isNew ? 'Create account' : 'Save changes';
+      document.getElementById('acCancelBtn').style.display = 'inline-block';
+      if(!isNew) document.getElementById('acPass').placeholder = 'New password (leave empty to keep it)';
+      document.getElementById('acFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function acSave_(){
+      var v = function(id){ return document.getElementById(id).value; };
+      var data = { token: cnToken, key: acEdit ? acEdit.key : '', name: v('acName').trim(), username: v('acUser').trim(), email: v('acEmail').trim(), password: v('acPass') };
+      if(!data.name){ acMsg_('Type the name.', 'error'); return; }
+      if(!data.username && !data.email){ acMsg_('Type a username or an email.', 'error'); return; }
+      var btn = document.getElementById('acSaveBtn');
+      btn.disabled = true;
+      acMsg_('Saving...', '');
+      cnRun_('saveAccount', data, 60000).then(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        acItems = res.items;
+        acReset_();
+        acRender_();
+        acMsg_('Saved ' + data.name + '.', 'success');
+      }).catch(function(err){ btn.disabled = false; acFail_(err, 'Could not save. Check your connection and try again.'); });
+    }
+
+    function acRemove_(x){
+      if(!confirm('Remove the login of ' + x.name + '? They stay on the staff list and can make a new account.')) return;
+      acMsg_('Removing...', '');
+      cnRun_('removeAccount', { token: cnToken, key: x.key }, 60000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not remove');
+        acItems = res.items;
+        acReset_();
+        acRender_();
+        acMsg_('Removed the login of ' + x.name + '.', 'success');
+      }).catch(function(err){ acFail_(err, 'Could not remove. Check your connection and try again.'); });
+    }
+
+    (function acBoot_(){
+      document.getElementById('acList').addEventListener('click', function(e){
+        var b = e.target.closest && e.target.closest('button[data-ac]');
+        if(!b || !cnIsSuper_() || !acItems) return;
+        var x = acItems[Number(b.closest('.ac-row').getAttribute('data-i'))];
+        if(!x) return;
+        var act = b.getAttribute('data-ac');
+        if(act === 'del') acRemove_(x);
+        else acStart_(x, act === 'make');
+      });
+    })();
 
     function adminTabOpen_(){
       cnAuthReady.then(function(){
@@ -10818,7 +10977,7 @@ function roomsSaveAllFacilityFlags_(){
       }
       if(!pfData) return;
       document.getElementById('pfTop').innerHTML = pfAvatarHtml_(pfData.photo, pfData.name, 'pf-avatar') +
-        '<div><div class="pf-name">' + escapeHtml_(pfNiceName_(pfData.name)) + '</div><div class="desc" style="margin:0;">' + escapeHtml_(pfData.email) + '</div></div>';
+        '<div><div class="pf-name">' + escapeHtml_(pfNiceName_(pfData.name)) + '</div><div class="desc" style="margin:0;">' + escapeHtml_(pfData.email || ('Username: ' + (pfData.username || ''))) + '</div></div>';
       document.getElementById('pfRemoveBtn').style.display = pfData.photo ? 'inline-block' : 'none';
     }
 

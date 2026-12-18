@@ -10,7 +10,7 @@ var API_GLOBAL_ = this;
 var API_ME_ = { meGet: 1, meSavePhoto: 1, meChangePassword: 1 };
 
 const ACC_SHEET_NAME_ = 'Staff Accounts';
-const ACC_HEADERS_ = ['EMAIL', 'NAME', 'SALT', 'HASH', 'PHOTO', 'CREATED', 'CODE HASH', 'CODE EXPIRES', 'CODE TRIES', 'LAST LOGIN'];
+const ACC_HEADERS_ = ['EMAIL', 'NAME', 'SALT', 'HASH', 'PHOTO', 'CREATED', 'CODE HASH', 'CODE EXPIRES', 'CODE TRIES', 'LAST LOGIN', 'USERNAME'];
 const ACC_SESSION_MS_ = 7 * 24 * 3600 * 1000;
 const ACC_CODE_MS_ = 15 * 60 * 1000;
 const ACC_PHOTO_MAX_ = 45000;
@@ -26,7 +26,10 @@ function accValidEmail_(e) {
 function accSheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName(ACC_SHEET_NAME_);
-  if (sheet) return sheet;
+  if (sheet) {
+    if (!sheet.getRange(1, ACC_HEADERS_.length).getValue()) sheet.getRange(1, ACC_HEADERS_.length).setValue(ACC_HEADERS_[ACC_HEADERS_.length - 1]);
+    return sheet;
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -34,7 +37,7 @@ function accSheet_() {
     if (sheet) return sheet;
     sheet = ss.insertSheet(ACC_SHEET_NAME_);
     sheet.getRange(1, 1, 1, ACC_HEADERS_.length).setValues([ACC_HEADERS_]);
-    sheet.getRange('A:J').setNumberFormat('@');
+    sheet.getRange('A:K').setNumberFormat('@');
     sheet.setFrozenRows(1);
     return sheet;
   } finally {
@@ -42,16 +45,36 @@ function accSheet_() {
   }
 }
 
+function accRec_(v, row) {
+  var r = v.map(function(x) { return x === null || x === undefined ? '' : x.toString(); });
+  return { row: row, email: accEmail_(r[0]), name: r[1], salt: r[2], hash: r[3], photo: r[4], created: r[5], codeHash: r[6], codeExpires: r[7], codeTries: r[8], lastLogin: r[9], username: r[10] };
+}
+
 function accFind_(sheet, email) {
   var last = sheet.getLastRow();
-  if (last < 2) return null;
+  if (!email || last < 2) return null;
   var rows = sheet.getRange(2, 1, last - 1, ACC_HEADERS_.length).getValues();
   for (var i = 0; i < rows.length; i++) {
-    if (accEmail_(rows[i][0]) !== email) continue;
-    var r = rows[i].map(function(v) { return v === null || v === undefined ? '' : v.toString(); });
-    return { row: i + 2, email: email, name: r[1], salt: r[2], hash: r[3], photo: r[4], created: r[5], codeHash: r[6], codeExpires: r[7], codeTries: r[8], lastLogin: r[9] };
+    if (accEmail_(rows[i][0]) === email) return accRec_(rows[i], i + 2);
   }
   return null;
+}
+
+function accFindUser_(sheet, username) {
+  var last = sheet.getLastRow();
+  username = accEmail_(username);
+  if (!username || last < 2) return null;
+  var rows = sheet.getRange(2, 1, last - 1, ACC_HEADERS_.length).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (accEmail_(rows[i][10]) === username) return accRec_(rows[i], i + 2);
+  }
+  return null;
+}
+
+// The id in a session: the email, or "u:" and the username for an account made without an email.
+function accFindById_(sheet, id) {
+  id = id || '';
+  return id.indexOf('u:') === 0 ? accFindUser_(sheet, id.slice(2)) : accFind_(sheet, id);
 }
 
 // Writes a whole account row (new, or the row found).
@@ -59,7 +82,7 @@ function accSave_(sheet, rec) {
   var row = rec.row || sheet.getLastRow() + 1;
   var range = sheet.getRange(row, 1, 1, ACC_HEADERS_.length);
   range.setNumberFormat('@');
-  range.setValues([[rec.email, rec.name || '', rec.salt || '', rec.hash || '', rec.photo || '', rec.created || '', rec.codeHash || '', rec.codeExpires || '', rec.codeTries || '', rec.lastLogin || '']]);
+  range.setValues([[rec.email, rec.name || '', rec.salt || '', rec.hash || '', rec.photo || '', rec.created || '', rec.codeHash || '', rec.codeExpires || '', rec.codeTries || '', rec.lastLogin || '', rec.username || '']]);
   rec.row = row;
   return rec;
 }
@@ -72,7 +95,9 @@ function accPerson_(email) {
   for (var i = 0; i < rows.length; i++) {
     if (accEmail_(rows[i][2]) === email && rows[i][0]) return { name: rows[i][0].toString().trim(), email: email };
   }
-  return null;
+  // an account a superuser made by hand does not need to be on the Register sheet
+  var made = accFind_(accSheet_(), email);
+  return made && made.username ? { name: made.name, email: email } : null;
 }
 
 function accHash_(salt, text) {
@@ -83,9 +108,9 @@ function accSign_(text) {
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, cnSecret_() + '|staff'));
 }
 
-function staffToken_(email) {
+function staffToken_(id) {
   var exp = Date.now() + ACC_SESSION_MS_;
-  var body = Utilities.base64EncodeWebSafe(exp + '|' + email);
+  var body = Utilities.base64EncodeWebSafe(exp + '|' + id);
   return { token: body + '.' + accSign_(body), expiresAt: exp };
 }
 
@@ -190,35 +215,39 @@ function authSetPassword(email, code, password) {
   }
 }
 
-// Staff log in with their email; admins can log in with their admin username.
+// Staff log in with their email or username; admins with their admin username.
 function authLogin(id, password) {
   id = (id === null || id === undefined ? '' : id).toString().trim();
   password = (password === null || password === undefined ? '' : password).toString();
-  if (!id || !password) return { ok: false, error: 'Type your email and password.' };
+  if (!id || !password) return { ok: false, error: 'Type your email or username and your password.' };
   var key = 'fail:' + accEmail_(id);
   var cache = CacheService.getScriptCache();
   if ((parseInt(cache.get(key), 10) || 0) >= 5) return { ok: false, error: 'Too many tries. Wait 15 minutes, or use "Forgot password".' };
-  var wrong = { ok: false, error: 'Wrong email or password.' };
-  if (id.indexOf('@') === -1) {
-    var admin = chiefNurseLogin_({ username: id, password: password });
-    if (!admin || !admin.ok) { accBump_(key, 900); return wrong; }
-    return { ok: true, token: admin.token, expiresAt: admin.expiresAt, admin: true, isSuper: !!admin.isSuper, name: id };
+  var wrong = { ok: false, error: 'Wrong email, username or password.' };
+  var sheet = accSheet_();
+  var rec = id.indexOf('@') !== -1 ? accFind_(sheet, accEmail_(id)) : accFindUser_(sheet, id);
+  if (rec) {
+    if (!rec.hash || accHash_(rec.salt, password) !== rec.hash) {
+      accBump_(key, 900);
+      Utilities.sleep(800);
+      return wrong;
+    }
+    // an account made from the Register sheet stops working when the person is taken off it
+    if (!rec.username && !accPerson_(rec.email)) return { ok: false, error: 'This email is no longer on the staff list. Please contact HR.' };
+    cache.remove(key);
+    rec.lastLogin = Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm');
+    accSave_(sheet, rec);
+    var s = staffToken_(rec.email || 'u:' + accEmail_(rec.username));
+    return { ok: true, token: s.token, expiresAt: s.expiresAt, email: rec.email, name: rec.name };
   }
-  var email = accEmail_(id);
-  var rec = accFind_(accSheet_(), email);
-  if (!rec || !rec.hash || accHash_(rec.salt, password) !== rec.hash) {
+  if (id.indexOf('@') !== -1) {
     accBump_(key, 900);
     Utilities.sleep(800);
     return wrong;
   }
-  cache.remove(key);
-  var person = accPerson_(email);
-  if (!person) return { ok: false, error: 'This email is no longer on the staff list. Please contact HR.' };
-  var sheet = accSheet_();
-  rec.lastLogin = Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm');
-  accSave_(sheet, rec);
-  var s = staffToken_(email);
-  return { ok: true, token: s.token, expiresAt: s.expiresAt, email: email, name: person.name };
+  var admin = chiefNurseLogin_({ username: id, password: password });
+  if (!admin || !admin.ok) { accBump_(key, 900); return wrong; }
+  return { ok: true, token: admin.token, expiresAt: admin.expiresAt, admin: true, isSuper: !!admin.isSuper, name: id };
 }
 
 // The one door into the app: checks the session, then runs the named action.
@@ -235,21 +264,21 @@ function apiCall(token, name, args) {
   return API_GLOBAL_[name + '_'].apply(null, args);
 }
 
-// ----- the logged-in staff member's own profile -----
-function meGet_(email) {
-  var rec = accFind_(accSheet_(), email);
-  var person = accPerson_(email);
-  return { ok: true, email: email, name: person ? person.name : (rec ? rec.name : ''), photo: rec ? rec.photo : '' };
+// ----- the logged-in staff member's own profile (id: their email, or "u:" and username) -----
+function meGet_(id) {
+  var rec = accFindById_(accSheet_(), id);
+  if (!rec) return { ok: false, error: 'Account not found. Please log in again.' };
+  return { ok: true, email: rec.email, username: rec.username, name: rec.name, photo: rec.photo };
 }
 
-function meSavePhoto_(email, photo) {
+function meSavePhoto_(id, photo) {
   photo = (photo === null || photo === undefined ? '' : photo).toString();
   if (photo && !(photo.length <= ACC_PHOTO_MAX_ && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(photo))) return { ok: false, error: 'That picture could not be used. Try a smaller JPG or PNG.' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sheet = accSheet_();
-    var rec = accFind_(sheet, email);
+    var rec = accFindById_(sheet, id);
     if (!rec) return { ok: false, error: 'Account not found.' };
     rec.photo = photo;
     accSave_(sheet, rec);
@@ -259,14 +288,14 @@ function meSavePhoto_(email, photo) {
   }
 }
 
-function meChangePassword_(email, oldPassword, newPassword) {
+function meChangePassword_(id, oldPassword, newPassword) {
   newPassword = (newPassword === null || newPassword === undefined ? '' : newPassword).toString();
   if (newPassword.length < 8 || newPassword.length > 64) return { ok: false, error: 'New password: 8 to 64 characters.' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sheet = accSheet_();
-    var rec = accFind_(sheet, email);
+    var rec = accFindById_(sheet, id);
     if (!rec || !rec.hash || accHash_(rec.salt, (oldPassword === null || oldPassword === undefined ? '' : oldPassword).toString()) !== rec.hash) return { ok: false, error: 'Your current password is not right.' };
     rec.salt = Utilities.getUuid();
     rec.hash = accHash_(rec.salt, newPassword);
@@ -275,6 +304,106 @@ function meChangePassword_(email, oldPassword, newPassword) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ----- Accounts, managed by a superuser: name, username, email and password -----
+// Passwords are kept scrambled, so they cannot be shown; a superuser can set or reset one.
+function accAll_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var out = [];
+  sheet.getRange(2, 1, last - 1, ACC_HEADERS_.length).getValues().forEach(function(v, i) {
+    var r = v.map(function(x) { return x === null || x === undefined ? '' : x.toString(); });
+    if (!r[0] && !r[10]) return;
+    out.push({ row: i + 2, email: accEmail_(r[0]), name: r[1], salt: r[2], hash: r[3], photo: r[4], created: r[5], codeHash: r[6], codeExpires: r[7], codeTries: r[8], lastLogin: r[9], username: r[10] });
+  });
+  return out;
+}
+
+function accKey_(rec) {
+  return rec.email || (rec.username ? 'u:' + accEmail_(rec.username) : '');
+}
+
+function listAccounts_(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var recs = accAll_(accSheet_());
+  var have = {};
+  var items = recs.map(function(r) {
+    if (r.email) have[r.email] = true;
+    return { key: accKey_(r), name: r.name, username: r.username, email: r.email, hasPassword: !!r.hash, lastLogin: r.lastLogin, hasAccount: true };
+  });
+  // staff with an email on file who have not made an account yet
+  var reg = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName('Register');
+  if (reg && reg.getLastRow() > 1) {
+    reg.getRange(2, 1, reg.getLastRow() - 1, 3).getValues().forEach(function(v) {
+      var email = accEmail_(v[2]);
+      if (!email || !v[0] || have[email]) return;
+      have[email] = true;
+      items.push({ key: '', name: v[0].toString().trim(), username: '', email: email, hasPassword: false, lastLogin: '', hasAccount: false });
+    });
+  }
+  items.sort(function(a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : (x > y ? 1 : 0); });
+  return { ok: true, items: items };
+}
+
+// Makes an account, or changes one (key from the list). A blank password on an existing account keeps the old one.
+function saveAccount_(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var clean = function(v, max) { return (v === null || v === undefined ? '' : v).toString().replace(/\s+/g, ' ').trim().slice(0, max); };
+  var name = clean(data.name, 80), username = clean(data.username, 30), email = accEmail_(data.email);
+  var password = (data.password === null || data.password === undefined ? '' : data.password).toString();
+  if (!name) return { ok: false, error: 'Type the name.' };
+  if (!username && !email) return { ok: false, error: 'Type a username or an email, so the person can log in.' };
+  if (username && !/^[A-Za-z0-9._-]{3,30}$/.test(username)) return { ok: false, error: 'Username: 3 to 30 letters or numbers (no spaces).' };
+  if (email && !accValidEmail_(email)) return { ok: false, error: 'That email address does not look right.' };
+  if (password && (password.length < 8 || password.length > 64)) return { ok: false, error: 'Password: 8 to 64 characters.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var recs = accAll_(sheet);
+    var key = (data.key || '').toString();
+    var rec = key ? recs.filter(function(r) { return accKey_(r) === key; })[0] : null;
+    if (key && !rec) return { ok: false, error: 'That account was not found. Press Refresh and try again.' };
+    if (!rec && recs.some(function(r) { return email && r.email === email; })) return { ok: false, error: 'An account with that email already exists.' };
+    if (username) {
+      var lower = username.toLowerCase();
+      if (recs.some(function(r) { return r !== rec && r.username && r.username.toLowerCase() === lower; })) return { ok: false, error: 'That username is taken.' };
+      if (adminRows_(adminSheet_()).some(function(a) { return a.user && a.user.toLowerCase() === lower; })) return { ok: false, error: 'That username belongs to an admin login. Choose another.' };
+    }
+    if (rec && email && recs.some(function(r) { return r !== rec && r.email === email; })) return { ok: false, error: 'Another account already uses that email.' };
+    var isNew = !rec;
+    if (isNew && !password && !email) return { ok: false, error: 'Type a password, or an email so the person can make one.' };
+    rec = rec || { created: Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm') };
+    rec.name = name; rec.username = username; rec.email = email;
+    if (password) { rec.salt = Utilities.getUuid(); rec.hash = accHash_(rec.salt, password); rec.codeHash = ''; rec.codeExpires = ''; rec.codeTries = ''; }
+    accSave_(sheet, rec);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return listAccounts_(data);
+}
+
+// Takes the login away. The person stays on the staff list.
+function removeAccount_(data) {
+  var denied = cnSuperError_(data && data.token);
+  if (denied) return denied;
+  var key = (data.key || '').toString();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var rec = key ? accAll_(sheet).filter(function(r) { return accKey_(r) === key; })[0] : null;
+    if (!rec) return { ok: false, error: 'That account was not found. Press Refresh and try again.' };
+    sheet.deleteRow(rec.row);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return listAccounts_(data);
 }
 
 // What the page needs after login (it used to be written into the page for everyone).
@@ -320,7 +449,7 @@ function doGet(e) {
 }
 
 var API_ALLOW_ = {
-  submitApplication: 1, getApplicants: 1, setApplicantStatus: 1, submitSupplyRequest: 1, getSupplyRequests: 1, 
+  listAccounts: 1, saveAccount: 1, removeAccount: 1, submitApplication: 1, getApplicants: 1, setApplicantStatus: 1, submitSupplyRequest: 1, getSupplyRequests: 1, 
   setSupplyRequestStatus: 1, setSupplyRequestRemarks: 1, getSupplyRequestChat: 1, replySupplyRequest: 1, 
   sendSupplyRequestNotification: 1, submitEndorsement: 1, getEndorsementReports: 1, getDailyEndorsementSummary: 1, 
   setFacilityPhoto: 1, pingPresence: 1, getOnlineCount: 1, getRoomsCensusTriggerStatus: 1, getRoomsBoard: 1, 
