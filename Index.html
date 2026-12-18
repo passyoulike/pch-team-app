@@ -1977,6 +1977,9 @@
     .cd-name small{ font-weight:600; font-size:11px; color:#0e7490; }
     .cd-photo-row{ display:flex; align-items:center; gap:10px; margin:8px 0; }
     .header-user{ position:absolute; top:7px; right:215px; display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12.5px; font-weight:800; color:#0e7490; }
+    .hu-chip{ display:inline-flex; align-items:center; gap:6px; }
+    .hu-out{ margin-left:4px; padding:3px 9px; border:1px solid #d1d5db; border-radius:999px; font-size:11px; font-weight:700; color:#6b7280; text-decoration:none; background:#fff; }
+    .hu-out:hover{ color:#b91c1c; border-color:#fca5a5; }
     .hu-avatar{ width:26px; height:26px; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; background:#cffafe; color:#0e7490; font-size:10px; font-weight:800; }
     .pf-top{ display:flex; align-items:center; gap:14px; }
     .pf-avatar{ flex:0 0 96px; width:96px; height:96px; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; background:#cffafe; color:#0e7490; font-size:30px; font-weight:800; }
@@ -2066,7 +2069,7 @@
         <p>Puerto Community Hospital Nurse Portal</p>
       </div>
       <div class="header-side" id="headerCensus"></div>
-      <div class="header-user" id="headerUser" style="display:none;" onclick="switchTab('profile')" title="My profile"></div>
+      <div class="header-user" id="headerUser" style="display:none;"></div>
       <div class="header-clock" id="headerClock"></div>
     </div>
 
@@ -10963,7 +10966,8 @@ function roomsSaveAllFacilityFlags_(){
       if(!el) return;
       var first = admin ? 'Admin' : (attNameParts_(name || '').first || attNameParts_(name || '').last || '');
       first = first.toLowerCase().replace(/(^|[\s.-])([a-z])/g, function(m, a, b){ return a + b.toUpperCase(); });
-      el.innerHTML = pfAvatarHtml_(photo, name || (admin ? 'Admin' : ''), 'hu-avatar') + '<span>' + escapeHtml_(first) + '</span>';
+      el.innerHTML = '<span class="hu-chip" onclick="switchTab(\'profile\')" title="My profile">' + pfAvatarHtml_(photo, name || (admin ? 'Admin' : ''), 'hu-avatar') + '<span>' + escapeHtml_(first) + '</span></span>' +
+        '<a class="hu-out" onclick="pchLogout_()" title="Log out">Log out</a>';
       el.style.display = 'flex';
     }
 
@@ -11055,6 +11059,9 @@ function roomsSaveAllFacilityFlags_(){
     function pchBoot_(){
       pchStart_();
       if(!pchToken_()) return;
+      // the name and the log out link show straight away; the photo follows
+      var me = pchSession_();
+      if(me) headerUserSet_('', me.name || '', !!me.admin);
       pchRun().withSuccessHandler(function(d){
         if(!d) return;
         var fill = function(id, list, first){
