@@ -1,0 +1,189 @@
+<style>
+  #pchGate{ position:fixed; top:0; right:0; bottom:0; left:0; z-index:100000; display:none; align-items:center; justify-content:center; padding:16px; overflow:auto; background:#eef3f7; font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; }
+  #pchGate .pg-card{ width:100%; max-width:380px; background:#fff; border-radius:20px; padding:26px 22px; box-shadow:0 12px 40px rgba(16,24,40,0.16); color:#111827; }
+  #pchGate .pg-badge{ display:inline-block; font-size:11px; letter-spacing:2px; text-transform:uppercase; background:#e6f6f6; color:#0e7490; padding:4px 12px; border-radius:999px; font-weight:700; }
+  #pchGate h1{ margin:10px 0 2px; font-size:22px; }
+  #pchGate .pg-sub{ margin:0 0 16px; font-size:13px; color:#6b7280; }
+  #pchGate label{ display:block; margin:12px 0 4px; font-size:11.5px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; color:#0e7490; }
+  #pchGate input{ width:100%; box-sizing:border-box; padding:12px 14px; font-size:15px; border:1px solid #d1d5db; border-radius:12px; font-family:inherit; }
+  #pchGate button.pg-main{ width:100%; margin-top:16px; padding:13px; font-size:15px; font-weight:800; color:#fff; background:#0e7490; border:none; border-radius:12px; cursor:pointer; }
+  #pchGate button.pg-main:disabled{ opacity:0.6; cursor:default; }
+  #pchGate .pg-link{ display:block; margin-top:14px; text-align:center; font-size:13px; font-weight:700; color:#0e7490; text-decoration:underline; cursor:pointer; }
+  #pchGate .pg-msg{ min-height:18px; margin-top:10px; font-size:13px; font-weight:600; color:#b91c1c; }
+  #pchGate .pg-msg.ok{ color:#15803d; }
+  #pchGate .pg-note{ font-size:12.5px; color:#6b7280; line-height:1.5; margin:0 0 4px; }
+</style>
+<div id="pchGate" role="dialog" aria-label="Staff login">
+  <div class="pg-card">
+    <span class="pg-badge">Nurse Portal</span>
+    <h1>Puerto Community Hospital</h1>
+    <p class="pg-sub">Staff portal. Please log in.</p>
+
+    <div id="pgLogin">
+      <label for="pgId">Email (admins: username)</label>
+      <input type="text" id="pgId" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <label for="pgPass">Password</label>
+      <input type="password" id="pgPass" autocomplete="current-password">
+      <button type="button" class="pg-main" id="pgLoginBtn" onclick="pgLogin_()">Log in</button>
+      <div class="pg-msg" id="pgMsg"></div>
+      <a class="pg-link" onclick="pgShow_('reset')">Create account or forgot password?</a>
+    </div>
+
+    <div id="pgReset" style="display:none;">
+      <p class="pg-note">Use the email address HR has on file for you. We send a 6-digit code to it, then you choose your password.</p>
+      <label for="pgEmail">Your email</label>
+      <input type="email" id="pgEmail" autocomplete="email" autocapitalize="off" spellcheck="false">
+      <button type="button" class="pg-main" id="pgSendBtn" onclick="pgSendCode_()">Send me a code</button>
+      <div id="pgStep2" style="display:none;">
+        <label for="pgCode">6-digit code</label>
+        <input type="text" id="pgCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="pgNew">New password (8 or more)</label>
+        <input type="password" id="pgNew" autocomplete="new-password">
+        <label for="pgNew2">Type it again</label>
+        <input type="password" id="pgNew2" autocomplete="new-password">
+        <button type="button" class="pg-main" id="pgSetBtn" onclick="pgSetPassword_()">Set password and log in</button>
+      </div>
+      <div class="pg-msg" id="pgMsg2"></div>
+      <a class="pg-link" onclick="pgShow_('login')">Back to log in</a>
+    </div>
+  </div>
+</div>
+<script>
+  // ----- session kept on this device; a fallback keeps it for the open page if storage is blocked -----
+  var pchMem = null;
+  function pchSession_(){
+    var s = pchMem;
+    try { var raw = window.localStorage.getItem('pch:session'); if(raw) s = JSON.parse(raw); } catch(e){}
+    return s && s.token && s.exp > Date.now() ? s : null;
+  }
+  function pchToken_(){ var s = pchSession_(); return s ? s.token : ''; }
+  function pchStore_(s){
+    pchMem = s;
+    try { window.localStorage.setItem('pch:session', JSON.stringify(s)); } catch(e){}
+  }
+  function pchClear_(){
+    pchMem = null;
+    try { window.localStorage.removeItem('pch:session'); } catch(e){}
+  }
+
+  function pchShowGate_(message){
+    var g = document.getElementById('pchGate');
+    g.style.display = 'flex';
+    pgShow_('login');
+    if(message) pgMsg_('pgMsg', message, false);
+  }
+
+  // Every call to the server goes through here; it needs a login and the server checks it again.
+  function pchRun(){
+    var ok = null, fail = null;
+    var b = new Proxy({}, { get: function(_, name){
+      if(name === 'withSuccessHandler') return function(f){ ok = f; return b; };
+      if(name === 'withFailureHandler') return function(f){ fail = f; return b; };
+      if(name === 'withUserObject') return function(){ return b; };
+      return function(){
+        var args = Array.prototype.slice.call(arguments);
+        var token = pchToken_();
+        if(!token){ pchShowGate_(); return; }
+        google.script.run
+          .withSuccessHandler(function(v){ if(ok) ok(v); })
+          .withFailureHandler(function(e){
+            if(e && /SESSION_EXPIRED/.test(e.message || '')){ pchClear_(); pchShowGate_('Your session ended. Please log in again.'); return; }
+            if(fail) fail(e);
+          })
+          .apiCall(token, String(name), args);
+      };
+    }});
+    return b;
+  }
+
+  function pchLogout_(){
+    pchClear_();
+    try { if(window.cnStore) cnStore.del('auth:token'); } catch(e){}
+    setTimeout(function(){ location.reload(); }, 150);
+  }
+
+  // After a login: a form page loads its form, the main page reloads so everything starts with the session.
+  function pchLoggedIn_(res){
+    pchStore_({ token: res.token, exp: res.expiresAt - 60000, email: res.email || '', name: res.name || '', admin: !!res.admin, isSuper: !!res.isSuper });
+    if(res.admin && window.cnStore){
+      try { cnStore.set('auth:token', { token: res.token, exp: res.expiresAt - 60000, sup: !!res.isSuper }); } catch(e){}
+    }
+    document.getElementById('pchGate').style.display = 'none';
+    if(typeof window.pchOnLogin === 'function') window.pchOnLogin();
+    else setTimeout(function(){ location.reload(); }, 100);
+  }
+
+  function pchStart_(){
+    if(pchToken_()){ if(typeof window.pchOnLogin === 'function') window.pchOnLogin(); }
+    else pchShowGate_();
+  }
+
+  function pgMsg_(id, text, good){
+    var el = document.getElementById(id);
+    el.textContent = text || '';
+    el.className = 'pg-msg' + (good ? ' ok' : '');
+  }
+
+  function pgShow_(which){
+    document.getElementById('pgLogin').style.display = which === 'login' ? 'block' : 'none';
+    document.getElementById('pgReset').style.display = which === 'reset' ? 'block' : 'none';
+    pgMsg_('pgMsg', '', false); pgMsg_('pgMsg2', '', false);
+    if(which === 'reset'){
+      var typed = document.getElementById('pgId').value.trim();
+      if(typed.indexOf('@') > 0 && !document.getElementById('pgEmail').value) document.getElementById('pgEmail').value = typed;
+    }
+  }
+
+  function pgFail_(msgId, btn, text){
+    btn.disabled = false;
+    pgMsg_(msgId, text || 'Could not reach the server. Check your connection and try again.', false);
+  }
+
+  function pgLogin_(){
+    var id = document.getElementById('pgId').value.trim(), pw = document.getElementById('pgPass').value;
+    var btn = document.getElementById('pgLoginBtn');
+    if(!id || !pw){ pgMsg_('pgMsg', 'Type your email and password.', false); return; }
+    btn.disabled = true; pgMsg_('pgMsg', 'Checking...', true);
+    google.script.run.withSuccessHandler(function(res){
+      btn.disabled = false;
+      if(res && res.ok){ document.getElementById('pgPass').value = ''; pchLoggedIn_(res); }
+      else pgMsg_('pgMsg', (res && res.error) || 'Wrong email or password.', false);
+    }).withFailureHandler(function(){ pgFail_('pgMsg', btn); }).authLogin(id, pw);
+  }
+
+  function pgSendCode_(){
+    var email = document.getElementById('pgEmail').value.trim();
+    var btn = document.getElementById('pgSendBtn');
+    if(!email){ pgMsg_('pgMsg2', 'Type your email.', false); return; }
+    btn.disabled = true; pgMsg_('pgMsg2', 'Sending...', true);
+    google.script.run.withSuccessHandler(function(res){
+      btn.disabled = false;
+      if(res && res.ok){
+        pgMsg_('pgMsg2', res.message, true);
+        document.getElementById('pgStep2').style.display = 'block';
+        document.getElementById('pgCode').focus();
+      } else pgMsg_('pgMsg2', (res && res.error) || 'Could not send the code.', false);
+    }).withFailureHandler(function(){ pgFail_('pgMsg2', btn); }).authRequestCode(email);
+  }
+
+  function pgSetPassword_(){
+    var email = document.getElementById('pgEmail').value.trim(), code = document.getElementById('pgCode').value.trim();
+    var p1 = document.getElementById('pgNew').value, p2 = document.getElementById('pgNew2').value;
+    var btn = document.getElementById('pgSetBtn');
+    if(!code){ pgMsg_('pgMsg2', 'Type the 6-digit code from your email.', false); return; }
+    if(p1.length < 8){ pgMsg_('pgMsg2', 'The password needs 8 or more characters.', false); return; }
+    if(p1 !== p2){ pgMsg_('pgMsg2', 'The two passwords are not the same.', false); return; }
+    btn.disabled = true; pgMsg_('pgMsg2', 'Saving...', true);
+    google.script.run.withSuccessHandler(function(res){
+      btn.disabled = false;
+      if(res && res.ok){ document.getElementById('pgNew').value = ''; document.getElementById('pgNew2').value = ''; pchLoggedIn_(res); }
+      else pgMsg_('pgMsg2', (res && res.error) || 'Could not set the password.', false);
+    }).withFailureHandler(function(){ pgFail_('pgMsg2', btn); }).authSetPassword(email, code, p1);
+  }
+
+  ['pgId', 'pgPass'].forEach(function(id){
+    document.getElementById(id).addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); pgLogin_(); } });
+  });
+  document.getElementById('pgEmail').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); pgSendCode_(); } });
+  document.getElementById('pgNew2').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); pgSetPassword_(); } });
+</script>

@@ -1976,6 +1976,13 @@
     .cd-name{ display:flex; flex-direction:column; font-weight:800; font-size:13.5px; }
     .cd-name small{ font-weight:600; font-size:11px; color:#0e7490; }
     .cd-photo-row{ display:flex; align-items:center; gap:10px; margin:8px 0; }
+    .header-user{ position:absolute; top:7px; right:215px; display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12.5px; font-weight:800; color:#0e7490; }
+    .hu-avatar{ width:26px; height:26px; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; background:#cffafe; color:#0e7490; font-size:10px; font-weight:800; }
+    .pf-top{ display:flex; align-items:center; gap:14px; }
+    .pf-avatar{ flex:0 0 96px; width:96px; height:96px; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; background:#cffafe; color:#0e7490; font-size:30px; font-weight:800; }
+    .pf-name{ font-size:20px; font-weight:800; color:#111827; }
+    .pf-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    @media screen and (max-width:600px){ .header-user{ right:160px; top:5px; } }
     .rooms-legend{ margin-bottom:8px; }
     @media screen and (max-width:600px){ .header .header-text{ margin-top:14px; } .hc-chip span{ font-size:8.5px; } }
     /* a small one-line clock, so the census and alerts get the room */
@@ -2002,6 +2009,7 @@
 </head>
 
 <body>
+<?!= HtmlService.createHtmlOutputFromFile('Shim').getContent() ?>
 
   <button type="button" class="chat-fab" id="chatFab" onclick="chatToggle_(true)">&#128172; Chat <span class="chat-badge" id="chatBadge" style="display:none;"></span></button>
   <aside class="chat-side" id="chatSide" aria-label="Chat box">
@@ -2051,6 +2059,7 @@
         <p>Puerto Community Hospital Nurse Portal</p>
       </div>
       <div class="header-side" id="headerCensus"></div>
+      <div class="header-user" id="headerUser" style="display:none;" onclick="switchTab('profile')" title="My profile"></div>
       <div class="header-clock" id="headerClock"></div>
     </div>
 
@@ -2058,6 +2067,7 @@
     <div class="tabs" id="mainTabs">
       <button class="tab-btn active" data-tab="rooms" onclick="switchTab('rooms')">Census</button>
       <button class="tab-btn" data-tab="home" onclick="switchTab('home')">Links</button>
+      <button class="tab-btn" data-tab="profile" onclick="switchTab('profile')">My Profile</button>
       <button class="tab-btn" data-tab="request" onclick="switchTab('request')">TICKET</button>
       <button class="tab-btn" data-tab="endorsement" onclick="switchTab('endorsement')">ENDORSE</button>
       <button class="tab-btn" data-tab="duty" onclick="switchTab('duty')">Attendance</button>
@@ -2088,7 +2098,7 @@
       <div class="card">
         <div class="icon">&#128176;</div>
         <div class="body">
-          <a href="<?= payrollUrl ?>" target="_blank">Payroll</a>
+          <a href="#" id="payrollLink" target="_blank" rel="noopener">Payroll</a>
           <div class="desc">View your payroll information and submit payroll-related requests.</div>
         </div>
         <div class="arrow">&rsaquo;</div>
@@ -2246,9 +2256,6 @@
         <div class="field-label">Department</div>
         <select id="endDepartment">
           <option value="" disabled selected>Select Department</option>
-          <? for (var i = 0; i < departmentOptions.length; i++) { ?>
-          <option value="<?= departmentOptions[i] ?>"><?= departmentOptions[i] ?></option>
-          <? } ?>
         </select>
 
         <div class="field-label">Equipment Present</div>
@@ -2680,6 +2687,37 @@
 
     </div>
 
+    <!-- MY PROFILE TAB -->
+    <div class="tab-panel" id="tab-profile">
+      <div class="section-label" style="margin-top:0;">My Profile</div>
+      <div class="form-card">
+        <div class="pf-top" id="pfTop"></div>
+        <div class="desc" id="pfAdminNote" style="display:none; padding:8px 4px 0;"></div>
+        <div id="pfStaffBox">
+          <div class="pf-actions">
+            <label class="cn-photo-btn">&#128247; Change photo<input type="file" id="pfFile" accept="image/jpeg,image/png" style="display:none;" onchange="pfPick_(this)"></label>
+            <button type="button" class="cn-remark-btn" id="pfRemoveBtn" style="display:none;" onclick="pfRemovePhoto_()">Remove photo</button>
+          </div>
+          <div class="status-msg" id="pfMsg"></div>
+        </div>
+      </div>
+      <div class="form-card" id="pfPassBox">
+        <div class="section-label" style="margin-top:0;">Change password</div>
+        <div class="field-label">Current password</div>
+        <input type="password" id="pfCur" autocomplete="current-password">
+        <div class="field-label">New password (8 or more)</div>
+        <input type="password" id="pfNew" autocomplete="new-password">
+        <div class="field-label">Type it again</div>
+        <input type="password" id="pfNew2" autocomplete="new-password">
+        <button class="submit-btn" id="pfPassBtn" type="button" onclick="pfChangePassword_()">Change password</button>
+        <div class="status-msg" id="pfPassMsg"></div>
+        <div class="desc" style="padding:4px;">Forgot it? Log out, then use "Create account or forgot password?" on the login page.</div>
+      </div>
+      <div class="form-card">
+        <button class="submit-btn" type="button" onclick="pchLogout_()">Log out</button>
+      </div>
+    </div>
+
     <!-- DASH TAB -->
     <div class="tab-panel" id="tab-dash">
 
@@ -2904,9 +2942,6 @@
         <div class="field-label">Policy</div>
         <select id="incPolicy">
           <option value="" disabled selected>Select Policy</option>
-          <? for (var i = 0; i < policyOptions.length; i++) { ?>
-          <option value="<?= policyOptions[i] ?>"><?= policyOptions[i] ?></option>
-          <? } ?>
         </select>
 
         <div class="field-label">Subject of the Incident</div>
@@ -3379,6 +3414,9 @@
         loadSupplyStats();
         if(!supplyRequestsLoaded) loadSupplyRequests();
       }
+      if(tab === 'profile'){
+        pfOpen_();
+      }
       if(tab === 'hrir'){
         hrOpen_();
       }
@@ -3716,7 +3754,7 @@
     function loadActivities(sub){
       var box = document.getElementById('activityList_' + sub);
       box.innerHTML = '<div class="desc" style="padding:0 4px;">Loading ' + sub + ' activities...</div>';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           activitiesLoaded[sub] = true;
           renderActivities_(sub, list || []);
@@ -3780,7 +3818,7 @@
       }
 
       readFilesAsBase64_(photoFiles).then(function(photos){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             status.textContent = 'Activity submitted successfully!';
             status.className = 'status-msg success';
@@ -3819,7 +3857,7 @@
 
     function loadYakapSummary(){
       var box = document.getElementById('yakapSummary');
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(s){
           var html = '<div class="census-grid">';
           html += '<div class="census-tile"><div class="census-count">' + s.total + '</div><div class="census-label">Total Enrolled</div></div>';
@@ -3918,7 +3956,7 @@
       }
       btn.disabled = true; btn.textContent = 'Checking...';
       msg.textContent = ''; msg.className = 'status-msg';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(ok){
           btn.disabled = false; btn.textContent = 'Login';
           if(ok){
@@ -3967,7 +4005,7 @@
     function loadDirectory(){
       var container = document.getElementById('directoryList');
       container.innerHTML = '<div class="desc" style="padding:0 4px;">Loading directory...</div>';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           directoryLoaded = true;
           directoryData = list || [];
@@ -4011,7 +4049,7 @@
     }
 
     function loadRegisterNames(){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(names){
           registerNamesLoaded = true;
           var datalist = document.getElementById('registerNamesDatalist');
@@ -4044,7 +4082,7 @@
       msg.textContent = '';
       msg.className = 'status-msg';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(result){
           btn.disabled = false;
           btn.textContent = 'Continue';
@@ -4087,7 +4125,7 @@
       msg.textContent = '';
       msg.className = 'status-msg';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           msg.textContent = 'Information updated successfully!';
           msg.className = 'status-msg success';
@@ -4110,7 +4148,7 @@
       var container = document.getElementById('policyList');
       container.innerHTML = '<div class="desc" style="padding:0 4px;">Loading policies...</div>';
       updatePolicyAdminUi_();
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           policyLoaded = true;
           policyData = list || [];
@@ -4140,7 +4178,7 @@
       }
       btn.disabled = true; btn.textContent = 'Checking...';
       msg.textContent = ''; msg.className = 'status-msg';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(ok){
           btn.disabled = false; btn.textContent = 'Login';
           if(ok){
@@ -4167,7 +4205,7 @@
       var msg = document.getElementById('policyBlastMsg_' + i);
       if(btn){ btn.disabled = true; btn.textContent = 'Sending...'; }
       if(msg){ msg.textContent = ''; msg.className = 'status-msg'; }
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(result){
           if(btn){ btn.disabled = false; btn.textContent = 'Blast Email'; }
           if(msg){
@@ -4304,7 +4342,7 @@
       var container = document.getElementById('philHealthList');
       container.innerHTML = '<div class="desc" style="padding:0 4px;">Loading...</div>';
       updateCalloutAdminUi_();
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(categories){
           feedbackRoleCategories = categories || [];
           document.getElementById('calloutRole').innerHTML = callOutRoleOptionsHtml_('');
@@ -4319,7 +4357,7 @@
 
     function loadFeedbackCallOuts_(){
       var container = document.getElementById('philHealthList');
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           philHealthLoaded = true;
           feedbackCallOuts = list || [];
@@ -4414,7 +4452,7 @@
 
     function deleteCallOut(row){
       if(!confirm('Remove this call out? This cannot be undone.')) return;
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           philHealthLoaded = false;
           loadFeedbackCallOuts_();
@@ -4454,7 +4492,7 @@
       if(el) el.textContent = newText;
       var item = feedbackCallOuts.filter(function(c){ return c.row === row; })[0];
       if(item) item.callOut = newText;
-      google.script.run
+      pchRun()
         .withFailureHandler(function(err){
           alert('Error: ' + err.message);
           if(el) el.textContent = previousText;
@@ -4463,7 +4501,7 @@
     }
 
     function setCallOutRole(row, role){
-      google.script.run
+      pchRun()
         .withFailureHandler(function(err){
           alert('Error: ' + err.message);
         })
@@ -4473,7 +4511,7 @@
     }
 
     function setCallOutRemarks(row, remarks){
-      google.script.run
+      pchRun()
         .withFailureHandler(function(err){
           alert('Error: ' + err.message);
         })
@@ -4483,7 +4521,7 @@
     }
 
     function setCallOutStatus(row, status){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           philHealthLoaded = false;
           loadFeedbackCallOuts_();
@@ -4511,7 +4549,7 @@
       msg.textContent = 'Uploading...';
       msg.className = 'status-msg';
       readFilesAsBase64_(files).then(function(photos){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             philHealthLoaded = false;
             loadFeedbackCallOuts_();
@@ -4548,7 +4586,7 @@
       btn.disabled = true; btn.textContent = 'Adding...';
       msg.textContent = ''; msg.className = 'status-msg';
       readFilesAsBase64_(photoFiles).then(function(photos){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             btn.disabled = false; btn.textContent = 'Add Call Out';
             msg.textContent = 'Call out added.';
@@ -4592,7 +4630,7 @@
     }
 
     function loadHrApplicants(){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           hrApplicantsLoaded = true;
           hrApplicants = list || [];
@@ -4641,7 +4679,7 @@
     }
 
     function setApplicantStatus(row, status){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           hrApplicantsLoaded = false;
           loadHrApplicants();
@@ -4688,7 +4726,7 @@
     var supplyRequestsLoaded = false;
 
     function loadSupplyStats(){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           list = list || [];
           var total = list.length;
@@ -4721,7 +4759,7 @@
     function loadSupplyRequests(){
       var grid = document.getElementById('supplyRequestsGrid');
       grid.innerHTML = '<div class="desc" style="padding:0 4px;">Loading requests...</div>';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           supplyRequestsLoaded = true;
           if(!list || list.length === 0){
@@ -4784,7 +4822,7 @@
     }
 
     function setSupplyStatus(row, status){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           supplyRequestsLoaded = false;
           loadSupplyRequests();
@@ -4797,7 +4835,7 @@
     }
 
     function setSupplyRemarks(row, remarks){
-      google.script.run
+      pchRun()
         .withFailureHandler(function(err){
           alert('Error: ' + err.message);
         })
@@ -4823,7 +4861,7 @@
     function loadSupplyChat_(row){
       var msgsEl = document.getElementById('chatMsgs_' + row);
       msgsEl.innerHTML = '<div class="desc" style="margin:0;">Loading...</div>';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(list){
           supplyChatLoaded_[row] = true;
           list = list || [];
@@ -4845,7 +4883,7 @@
       var text = input.value.trim();
       if(!text) return;
       input.disabled = true;
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           input.disabled = false;
           input.value = '';
@@ -4888,7 +4926,7 @@
       censusEl.innerHTML = '<div class="desc" style="padding:0 4px;">Loading census...</div>';
       boardEl.innerHTML = '<div class="desc" style="padding:0 4px;">Loading room status...</div>';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(rooms){
           roomStatusReportLoaded = true;
           rooms = rooms || [];
@@ -4967,7 +5005,7 @@
       var photoFiles = document.getElementById('reqPhotos').files;
 
       readFilesAsBase64_(photoFiles).then(function(photos){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             status.textContent = 'Request submitted successfully!';
             status.className = 'status-msg success';
@@ -4978,7 +5016,7 @@
             document.getElementById('reqDepartment').value = '';
             document.getElementById('reqSupplyRequested').value = '';
             document.getElementById('reqPhotos').value = '';
-            google.script.run.sendSupplyRequestNotification({
+            pchRun().sendSupplyRequestNotification({
               employeeName: name,
               phoneNumber: phone,
               employeeEmail: email,
@@ -5047,7 +5085,7 @@
         policy: policy
       };
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           status.textContent = 'Incident report submitted successfully!';
           status.className = 'status-msg success';
@@ -5059,7 +5097,7 @@
           document.getElementById('incDetails').value = '';
           document.getElementById('incEmployeeId').value = '';
           document.getElementById('incPolicy').selectedIndex = 0;
-          google.script.run.sendIncidentReportNotification(payload);
+          pchRun().sendIncidentReportNotification(payload);
           setTimeout(function(){
             btn.disabled = false;
             btn.textContent = 'Submit';
@@ -5093,7 +5131,7 @@
       status.textContent = '';
       status.className = 'status-msg';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           status.textContent = 'Submitted successfully!';
           status.className = 'status-msg success';
@@ -5173,7 +5211,7 @@
         others: others
       };
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           status.textContent = 'Endorsement submitted successfully!';
           status.className = 'status-msg success';
@@ -5210,7 +5248,7 @@
       container.innerHTML = '<div class="desc" style="padding:0 4px;">Loading daily reports...</div>';
       if(adminBar) adminBar.style.display = 'none';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(days){
           dailyReportsLoaded = true;
           reportsEndorsementDays = days || [];
@@ -5345,7 +5383,7 @@
       var board = document.getElementById('roomsBoard');
       board.innerHTML = '<div class="desc" style="padding:0 4px;">Loading room status...</div>';
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(rooms){
           roomsLoaded = true;
           roomsData = rooms || [];
@@ -5394,7 +5432,7 @@
       }
       msg.textContent = '';
       msg.className = 'status-msg';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(ok){
           if(ok){
             schedIsAdmin = true;
@@ -5852,7 +5890,7 @@ function roomsSaveAllFacilityFlags_(){
       if(!file) return;
       inputEl.disabled = true;
       readFileAsBase64_(file).then(function(photoData){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             roomsLoaded = false;
             loadRoomsData();
@@ -5871,7 +5909,7 @@ function roomsSaveAllFacilityFlags_(){
     function updateFacilityFeedback(inputEl, facility, roomType, bed){
       var remarks = inputEl.value.trim();
       inputEl.disabled = true;
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           inputEl.disabled = false;
           roomsLoaded = false;
@@ -5885,7 +5923,7 @@ function roomsSaveAllFacilityFlags_(){
     }
 
     function resolveFacilityIssue(facility, roomType, bed, resolved){
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           roomsLoaded = false;
           loadRoomsData();
@@ -6039,7 +6077,7 @@ function roomsSaveAllFacilityFlags_(){
       selectEl.className = 'inline-status-select ' + statusSelectClass(status);
       selectEl.disabled = true;
 
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           selectEl.disabled = false;
           roomsData.forEach(function(r){
@@ -6079,7 +6117,7 @@ function roomsSaveAllFacilityFlags_(){
     // The alerts must stay current without reloading the page; the room board is left alone so unsaved ticks are kept.
     function headerCensusRefresh_(){
       if(document.hidden || !roomsLoaded) return;
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(rooms){
           if(!rooms) return;
           rooms.forEach(function(r){ r.type = (r.type || '').toString().replace(/\s+/g, ' ').trim(); });
@@ -6509,7 +6547,7 @@ function roomsSaveAllFacilityFlags_(){
       var photoFile = document.getElementById('roomPhoto_' + facility).files[0];
 
       readFileAsBase64_(photoFile).then(function(photoData){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(){
             msg.textContent = facility + ' issue reported!';
             msg.className = 'status-msg success';
@@ -6599,7 +6637,7 @@ function roomsSaveAllFacilityFlags_(){
       }
       btn.disabled = true; btn.textContent = 'Checking...';
       msg.textContent = ''; msg.className = 'status-msg';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(ok){
           btn.disabled = false; btn.textContent = 'Login';
           if(ok){
@@ -6625,7 +6663,7 @@ function roomsSaveAllFacilityFlags_(){
     function loadSchedule(){
       var grid = document.getElementById('schedGrid');
       if(!schedRoleOptionsLoaded){
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(options){
             schedRoleOptions = (options && options.staff) || [];
             schedStationShifts = (options && options.stationShifts) || schedStationShifts;
@@ -6645,7 +6683,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function loadScheduleData_(){
       var grid = document.getElementById('schedGrid');
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(data){
           schedLoaded = true;
           schedDates = data.dates || [];
@@ -6722,7 +6760,7 @@ function roomsSaveAllFacilityFlags_(){
     function saveScheduleNow_(){
       var msg = document.getElementById('schedMsg');
       if(msg){ msg.textContent = 'Saving...'; msg.className = 'status-msg'; }
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(){
           if(msg){ msg.textContent = 'All changes saved.'; msg.className = 'status-msg success'; }
         })
@@ -6954,7 +6992,7 @@ function roomsSaveAllFacilityFlags_(){
     function loadDutyView(){
       var grid = document.getElementById('dutyGrid');
       grid.innerHTML = '<div class="desc" style="padding:0 4px;">Loading schedule...</div>';
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(data){
           var dates = data.dates || [];
           var days = data.days || [];
@@ -7001,7 +7039,7 @@ function roomsSaveAllFacilityFlags_(){
 
     function pingOnlineNow(){
       var sessionId = getPresenceSessionId_();
-      google.script.run
+      pchRun()
         .withSuccessHandler(function(count){
           var el = document.getElementById('onlineNowIndicator');
           if(el) el.innerHTML = '&#128994; ' + count + ' user' + (count === 1 ? '' : 's') + ' online';
@@ -7012,6 +7050,7 @@ function roomsSaveAllFacilityFlags_(){
 
     pingOnlineNow();
     setInterval(pingOnlineNow, 60000);
+    pchBoot_();
     loadRoomsData();
 
     // ===== CHIEF NURSE ROUNDS (offline-safe: rounds are queued on this device until they upload) =====
@@ -7585,7 +7624,7 @@ function roomsSaveAllFacilityFlags_(){
       return new Promise(function(resolve, reject){
         var done = false;
         var timer = setTimeout(function(){ if(!done){ done = true; reject(new Error('Timed out')); } }, ms || 60000);
-        google.script.run
+        pchRun()
           .withSuccessHandler(function(r){ if(done) return; done = true; clearTimeout(timer); resolve(r); })
           .withFailureHandler(function(e){ if(done) return; done = true; clearTimeout(timer); reject(e || new Error('Request failed')); })
           [fn](arg);
@@ -10734,6 +10773,140 @@ function roomsSaveAllFacilityFlags_(){
         if(e.target.getAttribute('data-remark')) pbRemarkKeep_(e.target);
       });
     })();
+
+    // ===== Private portal: the logged-in person's profile =====
+    var pfData = null;
+
+    function pfNiceName_(name){
+      var n = attNameParts_(name || '');
+      var t = function(s){ return s.toLowerCase().replace(/(^|[\s.-])([a-z])/g, function(m, a, b){ return a + b.toUpperCase(); }); };
+      return (n.first ? t(n.first) + ' ' : '') + t(n.last) + (n.title ? ', ' + n.title : '');
+    }
+
+    function pfAvatarHtml_(photo, name, cls){
+      if(/^data:image\/(jpeg|png);base64,/.test(photo || '')) return '<img class="' + cls + '" src="' + photo + '" alt="">';
+      var letters = (name || '?').replace(/[^A-Za-z ,]/g, '').split(/[ ,]+/).filter(function(x){ return x; }).slice(0, 2).map(function(w){ return w.charAt(0); }).join('').toUpperCase();
+      return '<span class="' + cls + '">' + escapeHtml_(letters || '?') + '</span>';
+    }
+
+    function pfMsg_(id, text, cls){
+      var el = document.getElementById(id);
+      el.textContent = text || '';
+      el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    }
+
+    // small picture and first name beside the clock
+    function headerUserSet_(photo, name, admin){
+      var el = document.getElementById('headerUser');
+      if(!el) return;
+      var first = admin ? 'Admin' : (attNameParts_(name || '').first || attNameParts_(name || '').last || '');
+      first = first.toLowerCase().replace(/(^|[\s.-])([a-z])/g, function(m, a, b){ return a + b.toUpperCase(); });
+      el.innerHTML = pfAvatarHtml_(photo, name || (admin ? 'Admin' : ''), 'hu-avatar') + '<span>' + escapeHtml_(first) + '</span>';
+      el.style.display = 'flex';
+    }
+
+    function pfRender_(){
+      var s = pchSession_();
+      var admin = !!(s && s.admin);
+      document.getElementById('pfAdminNote').style.display = admin ? 'block' : 'none';
+      document.getElementById('pfStaffBox').style.display = admin ? 'none' : 'block';
+      document.getElementById('pfPassBox').style.display = admin ? 'none' : 'block';
+      if(admin){
+        document.getElementById('pfAdminNote').textContent = 'You are logged in as the admin "' + (s.name || '') + '". A staff profile, with a photo, needs a login with a staff email.';
+        document.getElementById('pfTop').innerHTML = pfAvatarHtml_('', 'Admin', 'pf-avatar') + '<div><div class="pf-name">Admin</div><div class="desc" style="margin:0;">' + escapeHtml_(s.name || '') + '</div></div>';
+        return;
+      }
+      if(!pfData) return;
+      document.getElementById('pfTop').innerHTML = pfAvatarHtml_(pfData.photo, pfData.name, 'pf-avatar') +
+        '<div><div class="pf-name">' + escapeHtml_(pfNiceName_(pfData.name)) + '</div><div class="desc" style="margin:0;">' + escapeHtml_(pfData.email) + '</div></div>';
+      document.getElementById('pfRemoveBtn').style.display = pfData.photo ? 'inline-block' : 'none';
+    }
+
+    function pfLoad_(){
+      var s = pchSession_();
+      if(!s) return;
+      if(s.admin){ headerUserSet_('', 'Admin', true); pfRender_(); return; }
+      pchRun().withSuccessHandler(function(res){
+        if(!res || !res.ok) return;
+        pfData = res;
+        headerUserSet_(res.photo, res.name, false);
+        pfRender_();
+      }).withFailureHandler(function(){ pfMsg_('pfMsg', 'Could not load your profile. Check your connection.', 'error'); }).meGet();
+    }
+
+    function pfOpen_(){
+      pfMsg_('pfMsg', ''); pfMsg_('pfPassMsg', '');
+      if(pfData) pfRender_(); else pfLoad_();
+    }
+
+    function pfSavePhoto_(photo, okText){
+      pfMsg_('pfMsg', 'Saving...', '');
+      pchRun().withSuccessHandler(function(res){
+        if(!res || !res.ok){ pfMsg_('pfMsg', (res && res.error) || 'Could not save the photo.', 'error'); return; }
+        pfData.photo = res.photo;
+        pfRender_();
+        headerUserSet_(pfData.photo, pfData.name, false);
+        pfMsg_('pfMsg', okText, 'success');
+      }).withFailureHandler(function(err){
+        pfMsg_('pfMsg', (err && err.message) || 'Could not save. Check your connection.', 'error');
+      }).meSavePhoto(photo);
+    }
+
+    function pfPick_(input){
+      var file = input.files && input.files[0];
+      input.value = '';
+      if(!file || !pfData) return;
+      pfMsg_('pfMsg', 'Preparing the photo...', '');
+      cnCompress_(file, 256, 0.75).then(function(data){
+        if(data.length <= 45000) return data;
+        return cnCompress_(file, 160, 0.6);
+      }).then(function(data){
+        if(data.length > 45000){ pfMsg_('pfMsg', 'That photo is too large. Try another one.', 'error'); return; }
+        pfSavePhoto_(data, 'Photo saved.');
+      }).catch(function(err){ pfMsg_('pfMsg', (err && err.message) || 'Could not read that photo.', 'error'); });
+    }
+
+    function pfRemovePhoto_(){
+      if(!pfData || !pfData.photo) return;
+      pfSavePhoto_('', 'Photo removed.');
+    }
+
+    function pfChangePassword_(){
+      var cur = document.getElementById('pfCur').value, a = document.getElementById('pfNew').value, b = document.getElementById('pfNew2').value;
+      if(!cur || !a){ pfMsg_('pfPassMsg', 'Type your current and new password.', 'error'); return; }
+      if(a.length < 8){ pfMsg_('pfPassMsg', 'The new password needs 8 or more characters.', 'error'); return; }
+      if(a !== b){ pfMsg_('pfPassMsg', 'The two new passwords are not the same.', 'error'); return; }
+      var btn = document.getElementById('pfPassBtn');
+      btn.disabled = true; pfMsg_('pfPassMsg', 'Saving...', '');
+      pchRun().withSuccessHandler(function(res){
+        btn.disabled = false;
+        if(!res || !res.ok){ pfMsg_('pfPassMsg', (res && res.error) || 'Could not change the password.', 'error'); return; }
+        ['pfCur', 'pfNew', 'pfNew2'].forEach(function(id){ document.getElementById(id).value = ''; });
+        pfMsg_('pfPassMsg', 'Password changed.', 'success');
+      }).withFailureHandler(function(err){
+        btn.disabled = false;
+        pfMsg_('pfPassMsg', (err && err.message) || 'Could not save. Check your connection.', 'error');
+      }).meChangePassword(cur, a);
+    }
+
+    // after login: fill in what used to be written into the page for everyone, then load the profile
+    function pchBoot_(){
+      pchStart_();
+      if(!pchToken_()) return;
+      pchRun().withSuccessHandler(function(d){
+        if(!d) return;
+        var fill = function(id, list, first){
+          var sel = document.getElementById(id);
+          if(!sel) return;
+          sel.innerHTML = '<option value="" disabled selected>' + first + '</option>' + (list || []).map(function(x){ return '<option value="' + escapeHtml_(x) + '">' + escapeHtml_(x) + '</option>'; }).join('');
+        };
+        fill('endDepartment', d.departmentOptions, 'Select Department');
+        fill('incPolicy', d.policyOptions, 'Select Policy');
+        var pay = document.getElementById('payrollLink');
+        if(pay && d.payrollUrl && /^https?:\/\//i.test(d.payrollUrl)) pay.href = d.payrollUrl;
+      }).withFailureHandler(function(){}).getBootData();
+      pfLoad_();
+    }
 
     function updateHeaderClock(){
       var el = document.getElementById('headerClock');

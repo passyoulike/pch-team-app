@@ -2,42 +2,348 @@ const SPREADSHEET_ID = '1X6mw_MzNMgIGbS1XMFxdXEGjONEGPRIrwGPaBrYeiqs';
 const SHEET_NAME = 'Applicants';
 const RESUME_FOLDER_ID = '1WftKBM2t-75Kev02byM74qpBzNrRbZlJ';
 
-function doGet(e) {
+// ===== Private portal: staff accounts, sessions and the gate =====
+// Every call from the page goes through apiCall, which needs a valid session. The functions behind it are
+// private (their names end with an underscore), so nothing can be reached without logging in first.
+var API_GLOBAL_ = this;
+// functions that work on the logged-in staff member, so they are given the session's email
+var API_ME_ = { meGet: 1, meSavePhoto: 1, meChangePassword: 1 };
+
+const ACC_SHEET_NAME_ = 'Staff Accounts';
+const ACC_HEADERS_ = ['EMAIL', 'NAME', 'SALT', 'HASH', 'PHOTO', 'CREATED', 'CODE HASH', 'CODE EXPIRES', 'CODE TRIES', 'LAST LOGIN'];
+const ACC_SESSION_MS_ = 7 * 24 * 3600 * 1000;
+const ACC_CODE_MS_ = 15 * 60 * 1000;
+const ACC_PHOTO_MAX_ = 45000;
+
+function accEmail_(v) {
+  return (v === null || v === undefined ? '' : v).toString().trim().toLowerCase();
+}
+
+function accValidEmail_(e) {
+  return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e) && e.length <= 120;
+}
+
+function accSheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(ACC_SHEET_NAME_);
+  if (sheet) return sheet;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(ACC_SHEET_NAME_);
+    if (sheet) return sheet;
+    sheet = ss.insertSheet(ACC_SHEET_NAME_);
+    sheet.getRange(1, 1, 1, ACC_HEADERS_.length).setValues([ACC_HEADERS_]);
+    sheet.getRange('A:J').setNumberFormat('@');
+    sheet.setFrozenRows(1);
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function accFind_(sheet, email) {
+  var last = sheet.getLastRow();
+  if (last < 2) return null;
+  var rows = sheet.getRange(2, 1, last - 1, ACC_HEADERS_.length).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (accEmail_(rows[i][0]) !== email) continue;
+    var r = rows[i].map(function(v) { return v === null || v === undefined ? '' : v.toString(); });
+    return { row: i + 2, email: email, name: r[1], salt: r[2], hash: r[3], photo: r[4], created: r[5], codeHash: r[6], codeExpires: r[7], codeTries: r[8], lastLogin: r[9] };
+  }
+  return null;
+}
+
+// Writes a whole account row (new, or the row found).
+function accSave_(sheet, rec) {
+  var row = rec.row || sheet.getLastRow() + 1;
+  var range = sheet.getRange(row, 1, 1, ACC_HEADERS_.length);
+  range.setNumberFormat('@');
+  range.setValues([[rec.email, rec.name || '', rec.salt || '', rec.hash || '', rec.photo || '', rec.created || '', rec.codeHash || '', rec.codeExpires || '', rec.codeTries || '', rec.lastLogin || '']]);
+  rec.row = row;
+  return rec;
+}
+
+// Only people whose email is in the Register sheet can have an account.
+function accPerson_(email) {
+  var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName('Register');
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (accEmail_(rows[i][2]) === email && rows[i][0]) return { name: rows[i][0].toString().trim(), email: email };
+  }
+  return null;
+}
+
+function accHash_(salt, text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(salt + '|' + text, cnSecret_() + '|pw'));
+}
+
+function accSign_(text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, cnSecret_() + '|staff'));
+}
+
+function staffToken_(email) {
+  var exp = Date.now() + ACC_SESSION_MS_;
+  var body = Utilities.base64EncodeWebSafe(exp + '|' + email);
+  return { token: body + '.' + accSign_(body), expiresAt: exp };
+}
+
+// The email of a valid staff session, or ''. Staff tokens are signed differently from admin tokens, so neither works as the other.
+function staffEmail_(token) {
+  if (typeof token !== 'string') return '';
+  var parts = token.split('.');
+  if (parts.length !== 2 || accSign_(parts[0]) !== parts[1]) return '';
+  try {
+    var payload = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString();
+    var cut = payload.indexOf('|');
+    if (parseInt(payload.slice(0, cut), 10) <= Date.now()) return '';
+    return payload.slice(cut + 1);
+  } catch (e) {
+    return '';
+  }
+}
+
+function sessionOk_(token) {
+  return !!staffEmail_(token) || cnTokenValid_(token);
+}
+
+function accRandomCode_() {
+  var n = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 1000000;
+  return ('000000' + n).slice(-6);
+}
+
+// Counts tries in the cache; returns how many there have been in the window.
+function accBump_(key, seconds) {
+  var cache = CacheService.getScriptCache();
+  var n = (parseInt(cache.get(key), 10) || 0) + 1;
+  cache.put(key, String(n), seconds);
+  return n;
+}
+
+// Create an account or reset a password: a 6-digit code is emailed to the address on file.
+function authRequestCode(email) {
+  email = accEmail_(email);
+  if (!accValidEmail_(email)) return { ok: false, error: 'Type a valid email address.' };
+  var cache = CacheService.getScriptCache();
+  var generic = { ok: true, message: 'If that email is on the staff list, a 6-digit code was sent to it. Check your inbox and spam folder.' };
+  if (cache.get('sent:' + email)) return { ok: false, error: 'A code was just sent. Please wait a minute before asking again.' };
+  if (accBump_('hour:' + email, 3600) > 5) return { ok: false, error: 'Too many requests. Please try again in an hour.' };
+  cache.put('sent:' + email, '1', 60);
+  var person = accPerson_(email);
+  if (!person) return generic;
+  if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, error: 'The email limit for today is used up. Please try again tomorrow.' };
+  var code = accRandomCode_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var rec = accFind_(sheet, email) || { email: email };
+    rec.name = person.name;
+    rec.codeHash = accHash_('code|' + email, code);
+    rec.codeExpires = String(Date.now() + ACC_CODE_MS_);
+    rec.codeTries = '0';
+    accSave_(sheet, rec);
+  } finally {
+    lock.releaseLock();
+  }
+  MailApp.sendEmail({
+    to: email,
+    name: 'Puerto Community Hospital',
+    subject: 'Your PCH portal code: ' + code,
+    body: 'Hello ' + person.name + ',\n\nYour code for the Puerto Community Hospital staff portal is ' + code + '.\nIt works for 15 minutes.\n\nIf you did not ask for this, you can ignore this email.'
+  });
+  return generic;
+}
+
+// Sets the password with the emailed code, then logs the person in.
+function authSetPassword(email, code, password) {
+  email = accEmail_(email);
+  password = (password === null || password === undefined ? '' : password).toString();
+  if (!accValidEmail_(email)) return { ok: false, error: 'Type a valid email address.' };
+  if (password.length < 8 || password.length > 64) return { ok: false, error: 'Password: 8 to 64 characters.' };
+  var bad = { ok: false, error: 'That code is not right or has expired. Ask for a new one.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var rec = accFind_(sheet, email);
+    if (!rec || !rec.codeHash || Date.now() > Number(rec.codeExpires) || Number(rec.codeTries) >= 5) return bad;
+    if (accHash_('code|' + email, (code === null || code === undefined ? '' : code).toString().trim()) !== rec.codeHash) {
+      rec.codeTries = String(Number(rec.codeTries) + 1);
+      accSave_(sheet, rec);
+      return bad;
+    }
+    var person = accPerson_(email);
+    if (!person) return bad;
+    rec.name = person.name;
+    rec.salt = Utilities.getUuid();
+    rec.hash = accHash_(rec.salt, password);
+    rec.codeHash = ''; rec.codeExpires = ''; rec.codeTries = '';
+    rec.created = rec.created || Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm');
+    rec.lastLogin = Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm');
+    accSave_(sheet, rec);
+    var s = staffToken_(email);
+    return { ok: true, token: s.token, expiresAt: s.expiresAt, email: email, name: rec.name };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Staff log in with their email; admins can log in with their admin username.
+function authLogin(id, password) {
+  id = (id === null || id === undefined ? '' : id).toString().trim();
+  password = (password === null || password === undefined ? '' : password).toString();
+  if (!id || !password) return { ok: false, error: 'Type your email and password.' };
+  var key = 'fail:' + accEmail_(id);
+  var cache = CacheService.getScriptCache();
+  if ((parseInt(cache.get(key), 10) || 0) >= 5) return { ok: false, error: 'Too many tries. Wait 15 minutes, or use "Forgot password".' };
+  var wrong = { ok: false, error: 'Wrong email or password.' };
+  if (id.indexOf('@') === -1) {
+    var admin = chiefNurseLogin_({ username: id, password: password });
+    if (!admin || !admin.ok) { accBump_(key, 900); return wrong; }
+    return { ok: true, token: admin.token, expiresAt: admin.expiresAt, admin: true, isSuper: !!admin.isSuper, name: id };
+  }
+  var email = accEmail_(id);
+  var rec = accFind_(accSheet_(), email);
+  if (!rec || !rec.hash || accHash_(rec.salt, password) !== rec.hash) {
+    accBump_(key, 900);
+    Utilities.sleep(800);
+    return wrong;
+  }
+  cache.remove(key);
+  var person = accPerson_(email);
+  if (!person) return { ok: false, error: 'This email is no longer on the staff list. Please contact HR.' };
+  var sheet = accSheet_();
+  rec.lastLogin = Utilities.formatDate(new Date(), PB_TZ_, 'yyyy-MM-dd HH:mm');
+  accSave_(sheet, rec);
+  var s = staffToken_(email);
+  return { ok: true, token: s.token, expiresAt: s.expiresAt, email: email, name: person.name };
+}
+
+// The one door into the app: checks the session, then runs the named action.
+function apiCall(token, name, args) {
+  if (!sessionOk_(token)) throw new Error('SESSION_EXPIRED');
+  name = (name === null || name === undefined ? '' : name).toString();
+  args = Array.isArray(args) ? args : [];
+  if (API_ME_.hasOwnProperty(name)) {
+    var email = staffEmail_(token);
+    if (!email) throw new Error('Log in with your staff email to use this.');
+    return API_GLOBAL_[name + '_'].apply(null, [email].concat(args));
+  }
+  if (!API_ALLOW_.hasOwnProperty(name) || typeof API_GLOBAL_[name + '_'] !== 'function') throw new Error('Unknown action');
+  return API_GLOBAL_[name + '_'].apply(null, args);
+}
+
+// ----- the logged-in staff member's own profile -----
+function meGet_(email) {
+  var rec = accFind_(accSheet_(), email);
+  var person = accPerson_(email);
+  return { ok: true, email: email, name: person ? person.name : (rec ? rec.name : ''), photo: rec ? rec.photo : '' };
+}
+
+function meSavePhoto_(email, photo) {
+  photo = (photo === null || photo === undefined ? '' : photo).toString();
+  if (photo && !(photo.length <= ACC_PHOTO_MAX_ && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(photo))) return { ok: false, error: 'That picture could not be used. Try a smaller JPG or PNG.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var rec = accFind_(sheet, email);
+    if (!rec) return { ok: false, error: 'Account not found.' };
+    rec.photo = photo;
+    accSave_(sheet, rec);
+    return { ok: true, photo: photo };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function meChangePassword_(email, oldPassword, newPassword) {
+  newPassword = (newPassword === null || newPassword === undefined ? '' : newPassword).toString();
+  if (newPassword.length < 8 || newPassword.length > 64) return { ok: false, error: 'New password: 8 to 64 characters.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = accSheet_();
+    var rec = accFind_(sheet, email);
+    if (!rec || !rec.hash || accHash_(rec.salt, (oldPassword === null || oldPassword === undefined ? '' : oldPassword).toString()) !== rec.hash) return { ok: false, error: 'Your current password is not right.' };
+    rec.salt = Utilities.getUuid();
+    rec.hash = accHash_(rec.salt, newPassword);
+    accSave_(sheet, rec);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// What the page needs after login (it used to be written into the page for everyone).
+function getBootData_() {
+  return { policyOptions: getPolicyOptions_(), departmentOptions: getDepartmentOptions_(), payrollUrl: getPayrollUrl_() };
+}
+
+// The forms (application, supply request, YAKAP, register) are served only after login.
+function getFormPage_(page) {
   var appUrl = ScriptApp.getService().getUrl();
-  if (e && e.parameter && e.parameter.page === 'apply') {
-  return HtmlService.createHtmlOutput(getApplyHtml(appUrl))
-  .setTitle('PCH Online Application Form')
-  .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
-  if (e && e.parameter && e.parameter.page === 'request') {
-    return HtmlService.createHtmlOutput(getSupplyRequestFormHtml(appUrl))
-      .setTitle('PCH Supply Request Form')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
-  if (e && e.parameter && e.parameter.page === 'yakap') {
-    return HtmlService.createHtmlOutput(getYakapFormHtml(appUrl))
-      .setTitle('PCH YAKAP')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
-  if (e && e.parameter && e.parameter.page === 'register') {
-    return HtmlService.createHtmlOutput(getRegisterFormHtml(appUrl))
-      .setTitle('PCH Register')
+  if (page === 'apply') return getApplyHtml_(appUrl);
+  if (page === 'request') return getSupplyRequestFormHtml_(appUrl);
+  if (page === 'yakap') return getYakapFormHtml_(appUrl);
+  if (page === 'register') return getRegisterFormHtml_(appUrl);
+  throw new Error('Unknown page');
+}
+
+// A small page that asks for the login, then loads the form into itself.
+function formShell_(page, title) {
+  var shim = HtmlService.createHtmlOutputFromFile('Shim').getContent();
+  return '<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title></head><body>' + shim +
+    '<script>window.pchOnLogin = function(){ pchRun().withSuccessHandler(function(html){ document.open(); document.write(html); document.close(); })' +
+    '.withFailureHandler(function(){ pchShowGate_("Could not open the form. Please try again."); }).getFormPage(' + JSON.stringify(page) + '); };' +
+    ' pchStart_();</script></body></html>';
+}
+
+function doGet(e) {
+  var page = e && e.parameter && e.parameter.page;
+  var titles = { apply: 'PCH Online Application Form', request: 'PCH Supply Request Form', yakap: 'PCH YAKAP', register: 'PCH Register' };
+  if (page && titles.hasOwnProperty(page)) {
+    return HtmlService.createHtmlOutput(formShell_(page, titles[page]))
+      .setTitle(titles[page])
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
   var template = HtmlService.createTemplateFromFile('Index');
-  template.appUrl = appUrl;
-  template.policyOptions = getPolicyOptions();
-  template.departmentOptions = getDepartmentOptions();
-  template.payrollUrl = getPayrollUrl();
+  template.appUrl = ScriptApp.getService().getUrl();
   template.tabSettingsJson = JSON.stringify(readTabSettings_());
   template.deptLabelsJson = JSON.stringify(readDeptLabels_());
   template.chatTabsJson = JSON.stringify(readChatTabs_());
   return template.evaluate()
-  .setTitle('app.pch.hospital')
-  .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
+    .setTitle('app.pch.hospital')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
 
-function submitApplication(data) {
+var API_ALLOW_ = {
+  submitApplication: 1, getApplicants: 1, setApplicantStatus: 1, submitSupplyRequest: 1, getSupplyRequests: 1, 
+  setSupplyRequestStatus: 1, setSupplyRequestRemarks: 1, getSupplyRequestChat: 1, replySupplyRequest: 1, 
+  sendSupplyRequestNotification: 1, submitEndorsement: 1, getEndorsementReports: 1, getDailyEndorsementSummary: 1, 
+  setFacilityPhoto: 1, pingPresence: 1, getOnlineCount: 1, getRoomsCensusTriggerStatus: 1, getRoomsBoard: 1, 
+  updateRoomStatusOnly: 1, addRoom: 1, renameRoom: 1, renameRoomType: 1, removeRoom: 1, reportFacilityCheck: 1, 
+  setFacilityRemarks: 1, setFacilityResolveStatus: 1, setFacilityDefect: 1, setFacilityDefects: 1, setFacilityDefectsBulk: 1, 
+  getPayrollUrl: 1, getDepartmentOptions: 1, getPolicyOptions: 1, submitIncidentReport: 1, submitYakap: 1, 
+  getYakapSummary: 1, sendIncidentReportNotification: 1, getSchedule: 1, saveSchedule: 1, getRoleOptions: 1, 
+  getRoleCategories: 1, getDirectoryList: 1, listStaffDirectory: 1, saveStaffEntry: 1, removeStaffEntry: 1, 
+  getChat: 1, postChat: 1, removeChat: 1, saveChatTabs: 1, getChatDirectory: 1, saveChatContact: 1, removeChatContact: 1, 
+  getRegisterNames: 1, getRegisterInfoByName: 1, updateRegisterInfo: 1, submitActivity: 1, getActivities: 1, 
+  chiefNurseLogin: 1, uploadChiefNursePhoto: 1, submitChiefNurseRound: 1, getChiefNurseReport: 1, getTabSettings: 1, 
+  saveTabSettings: 1, saveDeptLabel: 1, setAdminHr: 1, listAdminUsers: 1, addAdminUser: 1, removeAdminUser: 1, 
+  getDohItems: 1, setDohStatus: 1, setDohRemarks: 1, addDohItem: 1, deleteDohItem: 1, uploadDohDocuments: 1, 
+  getPlaybookChecks: 1, setPlaybookRemark: 1, setPlaybookStaff: 1, setPlaybookTick: 1, getPlaybookAudit: 1, 
+  getChiefNurseQuestions: 1, saveChiefNurseQuestions: 1, getAttendance: 1, saveAttendanceMarks: 1, importAttendanceLogs: 1, 
+  saveAttendanceStaff: 1, getHrIRs: 1, updateHrIR: 1, getAttendanceIRs: 1, saveAttendanceIR: 1, getPptList: 1, 
+  addPptItem: 1, updatePptItem: 1, deletePptItem: 1, getPolicyList: 1, blastPolicyEmail: 1, getFeedbackCallOuts: 1, 
+  setFeedbackCallOutRole: 1, setFeedbackCallOutRemarks: 1, setFeedbackCallOutStatus: 1, setFeedbackCallOutResultPhoto: 1, 
+  addFeedbackCallOut: 1, deleteFeedbackCallOut: 1, renameFeedbackCallOut: 1, authenticateAdmin: 1, submitPTORequest: 1, 
+  getPTORequests: 1, setPTORequestStatus: 1, getBootData: 1, getFormPage: 1
+};
+
+function submitApplication_(data) {
   var parentFolder = DriveApp.getFolderById(RESUME_FOLDER_ID);
   var applicantFolder = parentFolder.createFolder(
     (data.lastName || 'Applicant') + '_' + (data.firstName || '') + '_' + new Date().getTime()
@@ -122,7 +428,7 @@ function submitApplication(data) {
   return 'success';
 }
 
-function getApplyHtml(appUrl) {
+function getApplyHtml_(appUrl) {
   var html = '<!DOCTYPE html><html><head>';
   html += '<base target="_top">';
   html += '<meta name="viewport" content="width=device-width, initial-scale=1">';
@@ -280,7 +586,7 @@ function getApplyHtml(appUrl) {
   html += 'letterMimeType: letterData.mimeType';
   html += '};';
 
-  html += 'google.script.run.withSuccessHandler(function() {';
+  html += 'pchRun().withSuccessHandler(function() {';
   html += 'status.textContent = "Application submitted successfully!"; status.className = "success";';
   html += 'btn.textContent = "Submitted";';
   html += 'document.getElementById("appForm").reset();';
@@ -297,7 +603,7 @@ function getApplyHtml(appUrl) {
   return html;
 }
 
-function getSupplyRequestFormHtml(appUrl) {
+function getSupplyRequestFormHtml_(appUrl) {
   var html = '<!DOCTYPE html><html><head>';
   html += '<base target="_top">';
   html += '<meta name="viewport" content="width=device-width, initial-scale=1">';
@@ -362,11 +668,11 @@ function getSupplyRequestFormHtml(appUrl) {
   html += 'photos: photos';
   html += '};';
 
-  html += 'google.script.run.withSuccessHandler(function() {';
+  html += 'pchRun().withSuccessHandler(function() {';
   html += 'status.textContent = "Request submitted successfully!"; status.className = "success";';
   html += 'btn.textContent = "Submitted";';
   html += 'document.getElementById("reqForm").reset();';
-  html += 'google.script.run.sendSupplyRequestNotification(data);';
+  html += 'pchRun().sendSupplyRequestNotification(data);';
   html += '}).withFailureHandler(function(err) {';
   html += 'status.textContent = "Error: " + err.message; status.className = "error";';
   html += 'btn.disabled = false; btn.textContent = "Submit Request";';
@@ -381,7 +687,7 @@ function getSupplyRequestFormHtml(appUrl) {
   return html;
 }
 
-function getYakapFormHtml(appUrl) {
+function getYakapFormHtml_(appUrl) {
   var html = '<!DOCTYPE html><html><head>';
   html += '<base target="_top">';
   html += '<meta name="viewport" content="width=device-width, initial-scale=1">';
@@ -421,7 +727,7 @@ function getYakapFormHtml(appUrl) {
   html += 'var status = document.getElementById("status");';
   html += 'btn.disabled = true; btn.textContent = "Submitting..."; status.textContent = ""; status.className = "";';
   html += 'var data = { lastName: document.getElementById("lastName").value.trim(), firstName: document.getElementById("firstName").value.trim(), birthday: document.getElementById("birthday").value, coverage: document.getElementById("coverage").value.trim() };';
-  html += 'google.script.run.withSuccessHandler(function(){';
+  html += 'pchRun().withSuccessHandler(function(){';
   html += 'status.textContent = "Submitted successfully!"; status.className = "success";';
   html += 'document.getElementById("yakapForm").reset();';
   html += 'setTimeout(function(){ btn.disabled = false; btn.textContent = "Submit"; }, 2000);';
@@ -435,7 +741,7 @@ function getYakapFormHtml(appUrl) {
   return html;
 }
 
-function getRegisterFormHtml(appUrl) {
+function getRegisterFormHtml_(appUrl) {
   var html = '<!DOCTYPE html><html><head>';
   html += '<base target="_top">';
   html += '<meta name="viewport" content="width=device-width, initial-scale=1">';
@@ -483,7 +789,7 @@ function getRegisterFormHtml(appUrl) {
   html += '<script>';
   html += 'var regRow = null;';
 
-  html += 'google.script.run.withSuccessHandler(function(names){';
+  html += 'pchRun().withSuccessHandler(function(names){';
   html += 'var datalist = document.getElementById("regNamesDatalist");';
   html += 'var html = "";';
   html += '(names || []).forEach(function(n){ html += "<option value=\\"" + n.replace(/"/g, "&quot;") + "\\">"; });';
@@ -496,7 +802,7 @@ function getRegisterFormHtml(appUrl) {
   html += 'var btn = document.getElementById("loginBtn");';
   html += 'if(!name){ status.textContent = "Please select your name."; status.className = "error"; return; }';
   html += 'btn.disabled = true; btn.textContent = "Checking..."; status.textContent = ""; status.className = "";';
-  html += 'google.script.run.withSuccessHandler(function(result){';
+  html += 'pchRun().withSuccessHandler(function(result){';
   html += 'btn.disabled = false; btn.textContent = "Continue";';
   html += 'if(result && result.ok){';
   html += 'regRow = result.row;';
@@ -522,7 +828,7 @@ function getRegisterFormHtml(appUrl) {
   html += 'var btn = document.getElementById("updateBtn");';
   html += 'if(!regRow){ status.textContent = "Please select your name first."; status.className = "error"; return; }';
   html += 'btn.disabled = true; btn.textContent = "Updating..."; status.textContent = ""; status.className = "";';
-  html += 'google.script.run.withSuccessHandler(function(){';
+  html += 'pchRun().withSuccessHandler(function(){';
   html += 'status.textContent = "Information updated successfully!"; status.className = "success";';
   html += 'btn.textContent = "Updated";';
   html += 'setTimeout(function(){ btn.disabled = false; btn.textContent = "Update"; }, 2000);';
@@ -536,7 +842,7 @@ function getRegisterFormHtml(appUrl) {
   return html;
 }
 
-function getApplicants() {
+function getApplicants_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName(SHEET_NAME);
   if (!sheet) return [];
@@ -575,7 +881,7 @@ function getApplicants() {
   return deduped;
 }
 
-function setApplicantStatus(row, status) {
+function setApplicantStatus_(row, status) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName(SHEET_NAME);
   sheet.getRange(row, 14).setValue(status);
@@ -584,7 +890,7 @@ function setApplicantStatus(row, status) {
 
 var SUPPLY_PHOTO_FOLDER_ID_ = '1jZmw8qBTrjU5mSJN3Xb8k8QGog7OIRsV';
 
-function submitSupplyRequest(data) {
+function submitSupplyRequest_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Supply Request 2');
   var lastRow = sheet.getLastRow();
@@ -633,7 +939,7 @@ function ensureSupplyPhotoHeader_(sheet) {
   }
 }
 
-function getSupplyRequests() {
+function getSupplyRequests_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Supply Request 2');
   if (!sheet) return [];
@@ -664,7 +970,7 @@ function getSupplyRequests() {
   return out;
 }
 
-function setSupplyRequestStatus(row, status) {
+function setSupplyRequestStatus_(row, status) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Supply Request 2');
   if (!sheet) throw new Error('Supply Request 2 sheet not found');
@@ -675,7 +981,7 @@ function setSupplyRequestStatus(row, status) {
   return 'success';
 }
 
-function setSupplyRequestRemarks(row, remarks) {
+function setSupplyRequestRemarks_(row, remarks) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Supply Request 2');
   if (!sheet) throw new Error('Supply Request 2 sheet not found');
@@ -696,7 +1002,7 @@ function ensureSupplyChatSheet_() {
   return sheet;
 }
 
-function getSupplyRequestChat(requestRow) {
+function getSupplyRequestChat_(requestRow) {
   var sheet = ensureSupplyChatSheet_();
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
@@ -714,7 +1020,7 @@ function getSupplyRequestChat(requestRow) {
   return out;
 }
 
-function replySupplyRequest(requestRow, email, message) {
+function replySupplyRequest_(requestRow, email, message) {
   var text = (message || '').toString().trim();
   if (!text) return 'error: message is required';
   var sheet = ensureSupplyChatSheet_();
@@ -730,7 +1036,7 @@ function replySupplyRequest(requestRow, email, message) {
   return 'success';
 }
 
-function sendSupplyRequestNotification(data) {
+function sendSupplyRequestNotification_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var emailSheet = ss.getSheetByName('EMAIL');
   if (emailSheet) {
@@ -766,7 +1072,7 @@ function ensureEndorsementEquipmentHeaders_(sheet) {
   }
 }
 
-function submitEndorsement(data) {
+function submitEndorsement_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Endorsement');
   if (!sheet) {
@@ -798,7 +1104,7 @@ function submitEndorsement(data) {
   return 'success';
 }
 
-function getEndorsementReports() {
+function getEndorsementReports_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Endorsement');
   if (!sheet) return [];
@@ -838,7 +1144,7 @@ function formatDateKey_(value) {
   return value.toString().trim();
 }
 
-function getDailyEndorsementSummary() {
+function getDailyEndorsementSummary_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Endorsement');
   if (!sheet) return [];
@@ -999,7 +1305,7 @@ function replaceFacilityPhoto_(sheet, row, facility, photoBase64, photoFileName,
   return file.getUrl();
 }
 
-function setFacilityPhoto(data) {
+function setFacilityPhoto_(data) {
   if (!FACILITY_PHOTO_COL_[data.facility]) throw new Error('Unknown facility: ' + data.facility);
   if (!data.photoBase64 || !data.photoFileName) throw new Error('No photo provided');
 
@@ -1131,7 +1437,7 @@ function sendRoomsCensusReport() {
   return { sent: true, recipientCount: recipients.length, flaggedCount: census.flagged.length };
 }
 
-function setupDailyRoomsCensusEmailTriggers() {
+function setupDailyRoomsCensusEmailTriggers_() {
   var triggers = ScriptApp.getProjectTriggers();
   for (var i = 0; i < triggers.length; i++) {
     if (triggers[i].getHandlerFunction() === 'sendRoomsCensusReport') {
@@ -1151,7 +1457,7 @@ function setupDailyRoomsCensusEmailTriggers() {
 var PRESENCE_WINDOW_MS_ = 3 * 60 * 1000;
 var PRESENCE_CLEANUP_MS_ = 24 * 60 * 60 * 1000;
 
-function pingPresence(sessionId) {
+function pingPresence_(sessionId) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Presence');
   if (!sheet) {
@@ -1187,10 +1493,10 @@ function pingPresence(sessionId) {
     sheet.appendRow([sessionId, now]);
   }
 
-  return getOnlineCount();
+  return getOnlineCount_();
 }
 
-function getOnlineCount() {
+function getOnlineCount_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Presence');
   if (!sheet) return 0;
@@ -1210,7 +1516,7 @@ function getOnlineCount() {
   return count;
 }
 
-function getRoomsCensusTriggerStatus() {
+function getRoomsCensusTriggerStatus_() {
   var triggers = ScriptApp.getProjectTriggers();
   var count = 0;
   for (var i = 0; i < triggers.length; i++) {
@@ -1219,7 +1525,7 @@ function getRoomsCensusTriggerStatus() {
   return { active: count > 0, count: count };
 }
 
-function getRoomsBoard() {
+function getRoomsBoard_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Rooms');
   if (!sheet) return [];
@@ -1276,7 +1582,7 @@ function findRoomRowIndex_(sheet, roomType, bed) {
   return -1;
 }
 
-function updateRoomStatusOnly(data) {
+function updateRoomStatusOnly_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Rooms');
   if (!sheet) throw new Error('Rooms sheet not found');
@@ -1297,7 +1603,7 @@ function roomNameClean_(v) {
   return (v === null || v === undefined ? '' : v).toString().replace(/\s+/g, ' ').trim();
 }
 
-function addRoom(data) {
+function addRoom_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var type = roomNameClean_(data.type);
@@ -1320,7 +1626,7 @@ function addRoom(data) {
   return { ok: true };
 }
 
-function renameRoom(data) {
+function renameRoom_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var type = roomNameClean_(data.type);
@@ -1346,7 +1652,7 @@ function renameRoom(data) {
   return { ok: true };
 }
 
-function renameRoomType(data) {
+function renameRoomType_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var oldType = roomNameClean_(data.oldType);
@@ -1385,7 +1691,7 @@ function renameRoomType(data) {
   }
 }
 
-function removeRoom(data) {
+function removeRoom_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var lock = LockService.getScriptLock();
@@ -1402,7 +1708,7 @@ function removeRoom(data) {
   return { ok: true };
 }
 
-function reportFacilityCheck(data) {
+function reportFacilityCheck_(data) {
   var f = FACILITY_FIELDS_[data.facility];
   if (!f) throw new Error('Unknown facility: ' + data.facility);
 
@@ -1426,7 +1732,7 @@ function reportFacilityCheck(data) {
   return 'success';
 }
 
-function setFacilityRemarks(data) {
+function setFacilityRemarks_(data) {
   var f = FACILITY_FIELDS_[data.facility];
   if (!f) throw new Error('Unknown facility: ' + data.facility);
 
@@ -1456,7 +1762,7 @@ function setFacilityRemarks(data) {
   return 'success';
 }
 
-function setFacilityResolveStatus(data) {
+function setFacilityResolveStatus_(data) {
   var f = FACILITY_FIELDS_[data.facility];
   if (!f) throw new Error('Unknown facility: ' + data.facility);
 
@@ -1480,7 +1786,7 @@ function setFacilityResolveStatus(data) {
   return 'success';
 }
 
-function setFacilityDefect(data) {
+function setFacilityDefect_(data) {
   data = data || {};
   // Non-admins may save room issues: if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var f = FACILITY_FIELDS_[data.facility];
@@ -1516,18 +1822,18 @@ function setFacilityDefect(data) {
   return { ok: true };
 }
 
-function setFacilityDefects(data) {
+function setFacilityDefects_(data) {
   data = data || {};
   // Non-admins may save room issues: if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var changes = data.changes || [];
   for (var i = 0; i < changes.length; i++) {
-    var res = setFacilityDefect({ token: data.token, type: data.type, bed: data.bed, facility: changes[i].facility, defect: !!changes[i].defect });
+    var res = setFacilityDefect_({ token: data.token, type: data.type, bed: data.bed, facility: changes[i].facility, defect: !!changes[i].defect });
     if (!res || !res.ok) return res || { ok: false, error: 'Save failed' };
   }
   return { ok: true, count: changes.length };
 }
 
-function setFacilityDefectsBulk(data) {
+function setFacilityDefectsBulk_(data) {
   data = data || {};
   // Non-admins may save room issues: if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var items = data.items || [];
@@ -1571,7 +1877,7 @@ function setFacilityDefectsBulk(data) {
   return { ok: true, count: items.length };
 }
 
-function getPayrollUrl() {
+function getPayrollUrl_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var emailSheet = ss.getSheetByName('EMAIL');
   if (!emailSheet) return '#';
@@ -1579,7 +1885,7 @@ function getPayrollUrl() {
   return url ? url.toString().trim() : '#';
 }
 
-function getDepartmentOptions() {
+function getDepartmentOptions_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('EMAIL');
   if (!sheet) return [];
@@ -1594,7 +1900,7 @@ function getDepartmentOptions() {
   return options;
 }
 
-function getPolicyOptions() {
+function getPolicyOptions_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('SELECTION');
   if (!sheet) return [];
@@ -1609,7 +1915,7 @@ function getPolicyOptions() {
   return options;
 }
 
-function submitIncidentReport(data) {
+function submitIncidentReport_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Incident Report');
   if (!sheet) {
@@ -1631,7 +1937,7 @@ function submitIncidentReport(data) {
   return 'success';
 }
 
-function submitYakap(data) {
+function submitYakap_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('YAKAP');
   if (!sheet) {
@@ -1674,7 +1980,7 @@ function getWeekInfo_(value) {
   return { key: key, label: label };
 }
 
-function getYakapSummary() {
+function getYakapSummary_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('YAKAP');
   var empty = { total: 0, byCoverage: [], byDate: [], entries: [] };
@@ -1711,7 +2017,7 @@ function getYakapSummary() {
   return { total: total, byCoverage: byCoverage, byDate: byDate, entries: entries };
 }
 
-function sendIncidentReportNotification(data) {
+function sendIncidentReportNotification_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var emailSheet = ss.getSheetByName('EMAIL');
   if (emailSheet) {
@@ -1758,7 +2064,7 @@ function cellToText_(v) {
 
 var SHIFT_ENTRY_DELIM_ = ' / ';
 
-function getSchedule() {
+function getSchedule_() {
   var sheet = ensureSchedulerSheet_();
   var lastRow = sheet.getLastRow();
   var lastCol = sheet.getLastColumn();
@@ -1790,7 +2096,7 @@ function getSchedule() {
   return { dates: dates, days: days, staff: staff, year: year };
 }
 
-function saveSchedule(payload) {
+function saveSchedule_(payload) {
   var sheet = ensureSchedulerSheet_();
   sheet.clear();
   var dates = payload.dates || [];
@@ -1817,7 +2123,7 @@ function saveSchedule(payload) {
 var STATION_COLS_ = { 'CHARGE': 3, 'MEDS': 4, 'ER': 5, 'OR/DR': 6 };
 var OTHER_STATION_COLS_ = { 'WARD': 8, 'ER ASSIST': 9, 'OR ASSIST': 10 };
 
-function getRoleOptions() {
+function getRoleOptions_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('ROLE');
   var empty = {
@@ -1855,7 +2161,7 @@ function getRoleOptions() {
   return { staff: staff, stationShifts: stationShifts, otherStationShifts: otherStationShifts };
 }
 
-function getRoleCategories() {
+function getRoleCategories_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('ROLE');
   if (!sheet) return [];
@@ -1879,7 +2185,7 @@ function ensureFeedbackStatusHeader_(sheet) {
   if (!resultPhotoHeader) sheet.getRange(1, 6).setValue('RESULT PHOTO URL');
 }
 
-function getDirectoryList() {
+function getDirectoryList_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Directory');
   if (!sheet) return [];
@@ -1923,7 +2229,7 @@ function dirList_(sheet) {
   return dirRows_(sheet).filter(function(r) { return r.name && !/^expected total/i.test(r.name); });
 }
 
-function listStaffDirectory(data) {
+function listStaffDirectory_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var sheet = dirSheet_();
@@ -1932,7 +2238,7 @@ function listStaffDirectory(data) {
 }
 
 // Adds a person (no row given) or changes one.
-function saveStaffEntry(data) {
+function saveStaffEntry_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var clean = function(v, max) { return dirText_(v).replace(/\s+/g, ' ').slice(0, max); };
@@ -1979,7 +2285,7 @@ function saveStaffEntry(data) {
   }
 }
 
-function removeStaffEntry(data) {
+function removeStaffEntry_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var lock = LockService.getScriptLock();
@@ -2030,12 +2336,12 @@ function chatList_(sheet) {
     });
 }
 
-function getChat() {
+function getChat_() {
   var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(CHAT_SHEET_NAME_);
   return { ok: true, items: sheet ? chatList_(sheet) : [] };
 }
 
-function postChat(data) {
+function postChat_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var user = cnTokenUser_(data.token);
@@ -2060,7 +2366,7 @@ function postChat(data) {
 }
 
 // Admins can take a message out of the box.
-function removeChat(data) {
+function removeChat_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var id = (data.id || '').toString();
@@ -2101,7 +2407,7 @@ function readChatTabs_() {
   }
 }
 
-function saveChatTabs(data) {
+function saveChatTabs_(data) {
   if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var order = cleanChatTabs_(data.order);
   if (!order) return { ok: false, error: 'Invalid tab order' };
@@ -2142,12 +2448,12 @@ function cdList_(sheet) {
     .map(function(r) { return { id: String(r[0]), name: String(r[1]), link: String(r[2]), photo: String(r[3] || '') }; });
 }
 
-function getChatDirectory() {
+function getChatDirectory_() {
   return { ok: true, items: cdList_(cdSheet_()) };
 }
 
 // Adds a contact (no id) or changes one. photo: a new picture, '' to take it off, left out to keep it.
-function saveChatContact(data) {
+function saveChatContact_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var name = (data.name || '').toString().replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -2183,7 +2489,7 @@ function saveChatContact(data) {
   }
 }
 
-function removeChatContact(data) {
+function removeChatContact_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var id = (data.id || '').toString();
@@ -2205,7 +2511,7 @@ function removeChatContact(data) {
   }
 }
 
-function getRegisterNames() {
+function getRegisterNames_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
   if (!sheet) return [];
@@ -2220,7 +2526,7 @@ function getRegisterNames() {
   return names;
 }
 
-function getRegisterInfoByName(name) {
+function getRegisterInfoByName_(name) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
   if (!sheet) throw new Error('Register sheet not found');
@@ -2245,7 +2551,7 @@ function getRegisterInfoByName(name) {
   return { ok: false };
 }
 
-function updateRegisterInfo(row, email, phone, address) {
+function updateRegisterInfo_(row, email, phone, address) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
   if (!sheet) throw new Error('Register sheet not found');
@@ -2269,7 +2575,7 @@ function ensureActivitiesSheet_(ss, type) {
   return sheet;
 }
 
-function submitActivity(data) {
+function submitActivity_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ensureActivitiesSheet_(ss, data.type);
 
@@ -2299,7 +2605,7 @@ function submitActivity(data) {
   return 'success';
 }
 
-function getActivities(type) {
+function getActivities_(type) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ensureActivitiesSheet_(ss, type);
   var lastRow = sheet.getLastRow();
@@ -2379,9 +2685,9 @@ function cnTokenValid_(token) {
   }
 }
 
-function chiefNurseLogin(creds) {
+function chiefNurseLogin_(creds) {
   creds = creds || {};
-  if (!authenticateAdmin(creds.username, creds.password)) {
+  if (!authenticateAdmin_(creds.username, creds.password)) {
     Utilities.sleep(800);
     return { ok: false };
   }
@@ -2412,7 +2718,7 @@ function getChiefNurseFolder_() {
   }
 }
 
-function uploadChiefNursePhoto(data) {
+function uploadChiefNursePhoto_(data) {
   if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   if (!data.base64 || !data.fileName) return { ok: false, error: 'Missing photo data' };
   var mime = (data.mimeType || '').toString();
@@ -2424,7 +2730,7 @@ function uploadChiefNursePhoto(data) {
   return { ok: true, url: file.getUrl() };
 }
 
-function submitChiefNurseRound(data) {
+function submitChiefNurseRound_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var jobId = (data.jobId || '').toString();
@@ -2493,7 +2799,7 @@ function submitChiefNurseRound(data) {
   return { ok: true };
 }
 
-function getChiefNurseReport(days) {
+function getChiefNurseReport_(days) {
   var n = Math.max(1, Math.min(366, parseInt(days, 10) || 14));
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName(CN_SHEET_NAME_);
@@ -2620,11 +2926,11 @@ function readTabSettings_() {
   }
 }
 
-function getTabSettings() {
+function getTabSettings_() {
   return { ok: true, tabs: readTabSettings_() };
 }
 
-function saveTabSettings(data) {
+function saveTabSettings_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   if (!data.tabs || typeof data.tabs !== 'object') return { ok: false, error: 'Nothing to save' };
@@ -2655,7 +2961,7 @@ function readDeptLabels_() {
   }
 }
 
-function saveDeptLabel(data) {
+function saveDeptLabel_(data) {
   if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var dept = (data.department || '').toString();
   if (CN_DEPARTMENTS_.indexOf(dept) === -1) return { ok: false, error: 'Invalid department' };
@@ -2729,7 +3035,7 @@ function cnHrError_(token) {
 }
 
 // A superuser gives or takes away access to the HR tab.
-function setAdminHr(data) {
+function setAdminHr_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var user = (data.username || '').toString().trim();
@@ -2761,13 +3067,13 @@ function adminUserList_(token) {
   return users;
 }
 
-function listAdminUsers(data) {
+function listAdminUsers_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   return { ok: true, users: adminUserList_(data.token) };
 }
 
-function addAdminUser(data) {
+function addAdminUser_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var user = (data.username || '').toString().trim();
@@ -2798,7 +3104,7 @@ function addAdminUser(data) {
   }
 }
 
-function removeAdminUser(data) {
+function removeAdminUser_(data) {
   var denied = cnSuperError_(data && data.token);
   if (denied) return denied;
   var user = (data.username || '').toString().trim();
@@ -2864,7 +3170,7 @@ function dohValidRow_(sheet, row) {
   return (row >= 2 && row <= sheet.getLastRow()) ? row : 0;
 }
 
-function getDohItems(token) {
+function getDohItems_(token) {
   if (!cnTokenValid_(token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var sheet = ensureDohSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
   var lastRow = sheet.getLastRow();
@@ -2899,7 +3205,7 @@ function getDohItems(token) {
   return { ok: true, items: items, categories: DOH_CATEGORIES_ };
 }
 
-function setDohStatus(data) {
+function setDohStatus_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var status = (data.status || '').toString();
@@ -2912,7 +3218,7 @@ function setDohStatus(data) {
   return { ok: true };
 }
 
-function setDohRemarks(data) {
+function setDohRemarks_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var sheet = ensureDohSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
@@ -2925,7 +3231,7 @@ function setDohRemarks(data) {
   return { ok: true };
 }
 
-function addDohItem(data) {
+function addDohItem_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var requirement = (data.requirement || '').toString().trim().slice(0, 500);
@@ -2955,7 +3261,7 @@ function addDohItem(data) {
   return { ok: true };
 }
 
-function deleteDohItem(data) {
+function deleteDohItem_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var lock = LockService.getScriptLock();
@@ -2971,7 +3277,7 @@ function deleteDohItem(data) {
   return { ok: true };
 }
 
-function uploadDohDocuments(data) {
+function uploadDohDocuments_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var files = Array.isArray(data.files) ? data.files.slice(0, 5) : [];
@@ -3188,7 +3494,7 @@ function pbCheckKey_(data) {
   return { date: date, dept: dept };
 }
 
-function getPlaybookChecks(data) {
+function getPlaybookChecks_(data) {
   var key = pbCheckKey_(data || {});
   if (key.error) return { ok: false, error: key.error };
   var rows = pbSheet_().getDataRange().getValues();
@@ -3221,7 +3527,7 @@ function pbWriteRow_(sheet, rowNo, key, item) {
 }
 
 // A remark on one checklist item for one date, shared by the three shifts.
-function setPlaybookRemark(data) {
+function setPlaybookRemark_(data) {
   data = data || {};
   var key = pbCheckKey_(data);
   if (key.error) return { ok: false, error: key.error };
@@ -3250,7 +3556,7 @@ function setPlaybookRemark(data) {
   }
 }
 
-function setPlaybookStaff(data) {
+function setPlaybookStaff_(data) {
   data = data || {};
   var key = pbCheckKey_(data);
   if (key.error) return { ok: false, error: key.error };
@@ -3279,7 +3585,7 @@ function setPlaybookStaff(data) {
   }
 }
 
-function setPlaybookTick(data) {
+function setPlaybookTick_(data) {
   data = data || {};
   var key = pbCheckKey_(data);
   if (key.error) return { ok: false, error: key.error };
@@ -3327,7 +3633,7 @@ function setPlaybookTick(data) {
 const PB_AUDIT_DEPTS_ = ['ER', 'ER Wardmen', 'Nurse Station', 'Bedside', 'Station Wardmen'];
 const PB_AUDIT_MAX_DAYS_ = 31;
 
-function getPlaybookAudit(data) {
+function getPlaybookAudit_(data) {
   if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var from = (data.from || '').toString();
   var to = (data.to || '').toString();
@@ -3353,13 +3659,13 @@ function getPlaybookAudit(data) {
   return { ok: true, depts: PB_AUDIT_DEPTS_, questions: questions, items: items, start: start };
 }
 
-function getChiefNurseQuestions() {
+function getChiefNurseQuestions_() {
   var sheet = cnQuestionsSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
   var data = cnQuestionsFromSheet_(sheet);
   return { ok: true, questions: data.questions, choices: data.choices };
 }
 
-function saveChiefNurseQuestions(data) {
+function saveChiefNurseQuestions_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var dept = (data.department || '').toString();
@@ -3434,7 +3740,7 @@ function attStaffSheet_(ss) {
     var names = [];
     var seen = {};
     try {
-      getSchedule().staff.forEach(function(s) {
+      getSchedule_().staff.forEach(function(s) {
         var n = attCleanName_(s.name).slice(0, 80);
         if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = true; names.push(n); }
       });
@@ -3582,7 +3888,7 @@ function attHasLate_(day) {
   return !!day && Object.keys(day).some(function(t) { return day[t] === 'late'; });
 }
 
-function getAttendance(opts) {
+function getAttendance_(opts) {
   opts = opts || {};
   var start = (opts.start || ATT_START_).toString();
   if (!attValidDate_(start) || start.slice(8) !== '01') start = ATT_START_;
@@ -3652,7 +3958,7 @@ function getAttendance(opts) {
   return { ok: true, start: start, firstDate: ATT_NOV_, periodDays: days, dates: dates, staff: list, irShown: irShown };
 }
 
-function saveAttendanceMarks(data) {
+function saveAttendanceMarks_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var changes = Array.isArray(data.changes) ? data.changes : [];
@@ -3717,7 +4023,7 @@ function saveAttendanceMarks(data) {
 // Biometric import: stores the punches (24-hour "HH:mm", the page shows them in
 // 12-hour time) and tags the day Present unless a mark was already chosen.
 // "links" remembers which biometric name belongs to which person on the list.
-function importAttendanceLogs(data) {
+function importAttendanceLogs_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var entries = Array.isArray(data.entries) ? data.entries : [];
@@ -3815,7 +4121,7 @@ function attApplyLate_(sheet, entries) {
   return count;
 }
 
-function saveAttendanceStaff(data) {
+function saveAttendanceStaff_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var action = (data.action || '').toString();
@@ -3951,7 +4257,7 @@ function irCountsByStaff_(ss, staff) {
 }
 
 // ----- HR tab: every IR, whether it was served, and its 3-month countdown (superuser and HR users) -----
-function getHrIRs(token) {
+function getHrIRs_(token) {
   var denied = cnHrError_(token);
   if (denied) return denied;
   var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(IR_SHEET_NAME_);
@@ -3961,7 +4267,7 @@ function getHrIRs(token) {
 }
 
 // Marks an IR served (or not served) and saves the HR note.
-function updateHrIR(data) {
+function updateHrIR_(data) {
   data = data || {};
   var denied = cnHrError_(data.token);
   if (denied) return denied;
@@ -4005,7 +4311,7 @@ function updateHrIR(data) {
 }
 
 // What an incident report says is for a superuser only (the HR tab is also open to HR users).
-function getAttendanceIRs(token) {
+function getAttendanceIRs_(token) {
   var denied = cnSuperError_(token);
   if (denied) return denied;
   var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(IR_SHEET_NAME_);
@@ -4015,7 +4321,7 @@ function getAttendanceIRs(token) {
   return { ok: true, items: items.slice(0, 200) };
 }
 
-function saveAttendanceIR(data) {
+function saveAttendanceIR_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var clean = function(v, max) { return (v === null || v === undefined ? '' : v).toString().trim().slice(0, max); };
@@ -4094,7 +4400,7 @@ function pptSortKey_(title) {
   return title.toLowerCase().replace(/\d+/g, function(n) { return ('0000000000' + n).slice(-10); });
 }
 
-function getPptList() {
+function getPptList_() {
   var sheet = pptSheet_(SpreadsheetApp.openById(SPREADSHEET_ID));
   var lastRow = sheet.getLastRow();
   var items = [];
@@ -4130,7 +4436,7 @@ function pptStamp_(sheet, row, token) {
   range.setValues([[new Date(), cnTokenUser_(token)]]);
 }
 
-function addPptItem(data) {
+function addPptItem_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var title = pptCleanTitle_(data.title);
@@ -4154,7 +4460,7 @@ function addPptItem(data) {
   return { ok: true };
 }
 
-function updatePptItem(data) {
+function updatePptItem_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var title = pptCleanTitle_(data.title);
@@ -4178,7 +4484,7 @@ function updatePptItem(data) {
   return { ok: true };
 }
 
-function deletePptItem(data) {
+function deletePptItem_(data) {
   data = data || {};
   if (!cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
   var lock = LockService.getScriptLock();
@@ -4194,7 +4500,7 @@ function deletePptItem(data) {
   return { ok: true };
 }
 
-function getPolicyList() {
+function getPolicyList_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Policy');
   if (!sheet) return [];
@@ -4287,7 +4593,7 @@ function policyVideoEmailHtml_(url) {
   return '<p><strong>Video:</strong> <a href="' + raw + '">' + raw + '</a></p>';
 }
 
-function blastPolicyEmail(policy) {
+function blastPolicyEmail_(policy) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Register');
   if (!sheet) throw new Error('Register sheet not found');
@@ -4329,7 +4635,7 @@ function blastPolicyEmail(policy) {
   return { sent: true, recipientCount: recipients.length };
 }
 
-function getFeedbackCallOuts() {
+function getFeedbackCallOuts_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   if (!sheet) return [];
@@ -4356,7 +4662,7 @@ function getFeedbackCallOuts() {
       resultPhotos: resultPhotosRaw ? resultPhotosRaw.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s; }) : []
     });
   });
-  var roleOrder = getRoleCategories();
+  var roleOrder = getRoleCategories_();
   function roleIndex(role) {
     var idx = roleOrder.indexOf(role);
     return idx === -1 ? roleOrder.length : idx;
@@ -4369,21 +4675,21 @@ function getFeedbackCallOuts() {
   return out;
 }
 
-function setFeedbackCallOutRole(row, role) {
+function setFeedbackCallOutRole_(row, role) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   sheet.getRange(row, 2).setValue(role);
   return 'success';
 }
 
-function setFeedbackCallOutRemarks(row, remarks) {
+function setFeedbackCallOutRemarks_(row, remarks) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   sheet.getRange(row, 3).setValue(remarks);
   return 'success';
 }
 
-function setFeedbackCallOutStatus(row, status) {
+function setFeedbackCallOutStatus_(row, status) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   ensureFeedbackStatusHeader_(sheet);
@@ -4393,7 +4699,7 @@ function setFeedbackCallOutStatus(row, status) {
 
 var CALLOUT_PHOTO_FOLDER_ID_ = '1z0c-8tIW4jEQr5gXK-VzFS0qc3VDCIIu';
 
-function setFeedbackCallOutResultPhoto(row, photos) {
+function setFeedbackCallOutResultPhoto_(row, photos) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   ensureFeedbackStatusHeader_(sheet);
@@ -4416,7 +4722,7 @@ function setFeedbackCallOutResultPhoto(row, photos) {
   return 'success';
 }
 
-function addFeedbackCallOut(data) {
+function addFeedbackCallOut_(data) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   ensureFeedbackStatusHeader_(sheet);
@@ -4447,14 +4753,14 @@ function addFeedbackCallOut(data) {
   return 'success';
 }
 
-function deleteFeedbackCallOut(row) {
+function deleteFeedbackCallOut_(row) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Feedback');
   sheet.deleteRow(row);
   return 'success';
 }
 
-function renameFeedbackCallOut(row, text) {
+function renameFeedbackCallOut_(row, text) {
   var newText = (text || '').toString().trim();
   if (!newText) return 'error: call out text is required';
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -4463,7 +4769,7 @@ function renameFeedbackCallOut(row, text) {
   return 'success';
 }
 
-function authenticateAdmin(username, password) {
+function authenticateAdmin_(username, password) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Admin');
   if (!sheet) return false;
@@ -4492,14 +4798,14 @@ function ensurePTOSheet_() {
   return sheet;
 }
 
-function submitPTORequest(data) {
+function submitPTORequest_(data) {
   var sheet = ensurePTOSheet_();
   var dateOff = data.dateOff ? new Date(data.dateOff + 'T00:00:00') : '';
   sheet.appendRow([new Date(), data.name || '', dateOff, 'Pending']);
   return 'success';
 }
 
-function getPTORequests() {
+function getPTORequests_() {
   var sheet = ensurePTOSheet_();
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
@@ -4518,7 +4824,7 @@ function getPTORequests() {
   return out;
 }
 
-function setPTORequestStatus(row, status) {
+function setPTORequestStatus_(row, status) {
   var sheet = ensurePTOSheet_();
   sheet.getRange(row, 4).setValue(status);
   if (status === 'Approved') {
