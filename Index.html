@@ -2094,6 +2094,7 @@
       <button class="tab-btn" data-tab="dash" onclick="switchTab('dash')">Dash</button>
       <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
     </div>
+    <div id="pchAppUrl" hidden data-url="<?= appUrl ?>"></div>
     <div id="tabSettingsData" hidden data-json="<?= tabSettingsJson ?>"></div>
     <div id="deptLabelsData" hidden data-json="<?= deptLabelsJson ?>"></div>
     <div id="chatTabsData" hidden data-json="<?= chatTabsJson ?>"></div>
@@ -11054,6 +11055,21 @@ function roomsSaveAllFacilityFlags_(){
         pfMsg_('pfPassMsg', (err && err.message) || 'Could not save. Check your connection.', 'error');
       }).meChangePassword(cur, a);
     }
+
+    // After a login the page starts up in place: everything that loads at the start is asked for again.
+    window.pchAfterLogin = function(res){
+      pfData = null;
+      if(res.admin){
+        cnToken = res.token; cnTokenExp = res.expiresAt - 60000; cnSuper = !!res.isSuper;
+      } else if(typeof cnClearToken_ === 'function') cnClearToken_();
+      cnApplyAuth_();
+      switchTab('rooms');
+      loadRoomsData();
+      pingOnlineNow();
+      chatLoad_();
+      cdLoad_();
+      pchBoot_();
+    };
 
     // after login: fill in what used to be written into the page for everyone, then load the profile
     function pchBoot_(){

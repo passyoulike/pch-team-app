@@ -11,6 +11,7 @@
   #pchGate .pg-link{ display:block; margin-top:14px; text-align:center; font-size:13px; font-weight:700; color:#0e7490; text-decoration:underline; cursor:pointer; }
   #pchGate .pg-msg{ min-height:18px; margin-top:10px; font-size:13px; font-weight:600; color:#b91c1c; }
   #pchGate .pg-msg.ok{ color:#15803d; }
+  body.pch-locked .container, body.pch-locked .chat-side, body.pch-locked .chat-fab{ display:none !important; }
   #pchGate .pg-note{ font-size:12.5px; color:#6b7280; line-height:1.5; margin:0 0 4px; }
 </style>
 <div id="pchGate" role="dialog" aria-label="Staff login">
@@ -68,6 +69,7 @@
 
   function pchShowGate_(message){
     var g = document.getElementById('pchGate');
+    document.body.classList.add('pch-locked');
     g.style.display = 'flex';
     pgShow_('login');
     if(message) pgMsg_('pgMsg', message, false);
@@ -96,10 +98,14 @@
     return b;
   }
 
+  // Logging out locks the page at once (the data is hidden behind the login). The page is also reloaded when the browser allows it.
   function pchLogout_(){
     pchClear_();
     try { if(window.cnStore) cnStore.del('auth:token'); } catch(e){}
-    setTimeout(function(){ location.reload(); }, 150);
+    try { if(typeof cnClearToken_ === 'function') cnClearToken_(); } catch(e){}
+    pchShowGate_();
+    var el = document.getElementById('pchAppUrl');
+    try { if(el && el.getAttribute('data-url')) window.top.location.href = el.getAttribute('data-url'); } catch(e){}
   }
 
   // After a login: a form page loads its form, the main page reloads so everything starts with the session.
@@ -109,8 +115,10 @@
       try { cnStore.set('auth:token', { token: res.token, exp: res.expiresAt - 60000, sup: !!res.isSuper }); } catch(e){}
     }
     document.getElementById('pchGate').style.display = 'none';
+    document.body.classList.remove('pch-locked');
+    // a form page loads its form; the main page starts up in place, with no reload (a reload shows a blank page here)
     if(typeof window.pchOnLogin === 'function') window.pchOnLogin();
-    else setTimeout(function(){ location.reload(); }, 100);
+    else if(typeof window.pchAfterLogin === 'function') window.pchAfterLogin(res);
   }
 
   function pchStart_(){
