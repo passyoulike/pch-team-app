@@ -1959,6 +1959,11 @@
     /* the title keeps its width; the census beside it gives way */
     @media screen and (min-width:761px){ .header .header-text{ flex:1 0 290px; } .header .header-side{ flex:0 1 700px; } }
     .chat-tabs{ display:flex; gap:6px; }
+    .chat-tabwrap{ display:inline-flex; align-items:center; gap:2px; }
+    .chat-arrow{ display:none; border:none; background:none; color:#0e7490; font-size:12px; cursor:pointer; padding:4px 3px; }
+    .chat-side.arranging .chat-arrow{ display:inline-block; }
+    .chat-arrange{ margin-left:auto; border:1px solid #d1d5db; background:#fff; border-radius:8px; width:30px; height:30px; font-size:16px; line-height:1; color:#0e7490; cursor:pointer; }
+    .chat-side.arranging .chat-arrange{ background:#0e7490; color:#fff; border-color:#0e7490; }
     .chat-tab{ border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:5px 14px; font-size:12.5px; font-weight:800; color:#4b5563; cursor:pointer; }
     .chat-tab.active{ background:#0e7490; border-color:#0e7490; color:#fff; }
     #chatViewChat{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
@@ -1999,7 +2004,11 @@
   <button type="button" class="chat-fab" id="chatFab" onclick="chatToggle_(true)">&#128172; Chat <span class="chat-badge" id="chatBadge" style="display:none;"></span></button>
   <aside class="chat-side" id="chatSide" aria-label="Chat box">
     <div class="chat-head">
-      <div class="chat-tabs"><button type="button" class="chat-tab active" data-chatview="chat" onclick="chatView_('chat')">Chat</button><button type="button" class="chat-tab" data-chatview="dir" onclick="chatView_('dir')">Directory</button></div>
+      <div class="chat-tabs" id="chatTabs">
+        <span class="chat-tabwrap" data-key="chat"><button type="button" class="chat-arrow" data-move="-1" onclick="chatMoveTab_('chat', -1)" title="Move left">&#9664;</button><button type="button" class="chat-tab active" data-chatview="chat" onclick="chatView_('chat')">Chat</button><button type="button" class="chat-arrow" data-move="1" onclick="chatMoveTab_('chat', 1)" title="Move right">&#9654;</button></span>
+        <span class="chat-tabwrap" data-key="dir"><button type="button" class="chat-arrow" data-move="-1" onclick="chatMoveTab_('dir', -1)" title="Move left">&#9664;</button><button type="button" class="chat-tab" data-chatview="dir" onclick="chatView_('dir')">Directory</button><button type="button" class="chat-arrow" data-move="1" onclick="chatMoveTab_('dir', 1)" title="Move right">&#9654;</button></span>
+      </div>
+      <button type="button" class="chat-arrange" id="chatArrange" style="display:none;" onclick="chatArrange_()" title="Move the tabs">&#8646;</button>
       <button type="button" class="chat-close" onclick="chatToggle_(false)" title="Hide the chat">&times;</button>
     </div>
     <div id="chatViewDir" style="display:none;"><div class="desc" style="padding:4px 0 6px;">Tap a name to send a message.</div><button type="button" class="cn-remark-btn" id="cdManage" style="display:none; margin-bottom:8px;" onclick="cdManage_()">&#10133; Add or edit contacts</button><div id="chatDirList"><div class="desc" style="padding:4px;">Loading...</div></div></div>
@@ -2065,6 +2074,7 @@
     </div>
     <div id="tabSettingsData" hidden data-json="<?= tabSettingsJson ?>"></div>
     <div id="deptLabelsData" hidden data-json="<?= deptLabelsJson ?>"></div>
+    <div id="chatTabsData" hidden data-json="<?= chatTabsJson ?>"></div>
 
     <!-- HOME TAB -->
     <div class="tab-panel" id="tab-home">
@@ -6201,6 +6211,8 @@ function roomsSaveAllFacilityFlags_(){
       document.getElementById('chatGate').style.display = admin ? 'none' : 'block';
       document.getElementById('chatLogout').style.display = admin ? 'inline' : 'none';
       document.getElementById('cdManage').style.display = cnIsSuper_() ? 'inline-block' : 'none';
+      document.getElementById('chatArrange').style.display = admin ? 'inline-block' : 'none';
+      if(!admin) document.getElementById('chatSide').classList.remove('arranging');
       if(!admin){
         document.getElementById('chatLoginBox').style.display = 'none';
         document.getElementById('chatOpenLogin').style.display = 'inline-block';
@@ -6258,6 +6270,13 @@ function roomsSaveAllFacilityFlags_(){
           chatRender_();
         }).catch(function(){ chatMsg_('Could not remove the message.', 'error'); });
       });
+      // the saved tab order, and the first tab is the one shown
+      try {
+        var saved = JSON.parse(document.getElementById('chatTabsData').getAttribute('data-json') || '[]');
+        if(Array.isArray(saved) && saved.length === 2 && saved.indexOf('chat') !== -1 && saved.indexOf('dir') !== -1) chatTabsApply_(saved);
+        else chatTabsApply_(['chat', 'dir']);
+      } catch(e){ chatTabsApply_(['chat', 'dir']); }
+      chatView_(chatTabOrder_()[0]);
       document.addEventListener('pointerdown', chatUnlock_);
       document.addEventListener('keydown', chatUnlock_);
       // the local store and login are set up further down the page, so start on the next turn
@@ -6276,6 +6295,42 @@ function roomsSaveAllFacilityFlags_(){
     var cdItems = null;
     var cdEditId = '';
     var cdPhoto;            // undefined = keep the picture, '' = no picture, data = new picture
+
+    // ----- order of the panel's tabs: an admin can move them, and it is the same for everyone -----
+    function chatTabOrder_(){
+      return Array.prototype.map.call(document.querySelectorAll('#chatTabs .chat-tabwrap'), function(w){ return w.getAttribute('data-key'); });
+    }
+
+    function chatTabsApply_(order){
+      var bar = document.getElementById('chatTabs');
+      order.forEach(function(k){ bar.appendChild(bar.querySelector('.chat-tabwrap[data-key="' + k + '"]')); });
+      var wraps = bar.querySelectorAll('.chat-tabwrap');
+      Array.prototype.forEach.call(wraps, function(w, i){
+        w.querySelector('[data-move="-1"]').style.visibility = i === 0 ? 'hidden' : 'visible';
+        w.querySelector('[data-move="1"]').style.visibility = i === wraps.length - 1 ? 'hidden' : 'visible';
+      });
+    }
+
+    function chatArrange_(){
+      document.getElementById('chatSide').classList.toggle('arranging');
+    }
+
+    function chatMoveTab_(key, step){
+      if(!cnHasToken_()) return;
+      var order = chatTabOrder_(), i = order.indexOf(key), j = i + step;
+      if(i < 0 || j < 0 || j >= order.length) return;
+      var was = order.slice();
+      order[i] = order[j]; order[j] = key;
+      chatTabsApply_(order);
+      cnRun_('saveChatTabs', { token: cnToken, order: order }, 30000).then(function(res){
+        if(!res || !res.ok) throw cnServerError_(res, 'Could not save');
+        chatMsg_('');
+      }).catch(function(err){
+        chatTabsApply_(was);
+        if(err && err.code === 'LOGIN_REQUIRED'){ cnClearToken_(); cnApplyAuth_(); return; }
+        chatMsg_((err && err.message && err.message !== 'Timed out') ? err.message : 'Could not save the tab order. Check your connection.', 'error');
+      });
+    }
 
     function chatView_(view){
       document.querySelectorAll('.chat-tab').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-chatview') === view); });

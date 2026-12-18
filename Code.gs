@@ -31,6 +31,7 @@ function doGet(e) {
   template.payrollUrl = getPayrollUrl();
   template.tabSettingsJson = JSON.stringify(readTabSettings_());
   template.deptLabelsJson = JSON.stringify(readDeptLabels_());
+  template.chatTabsJson = JSON.stringify(readChatTabs_());
   return template.evaluate()
   .setTitle('app.pch.hospital')
   .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -2079,6 +2080,33 @@ function removeChat(data) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ----- Chat panel tab order, set by an admin and the same for everyone -----
+const CHAT_TABS_PROP_ = 'CHAT_TAB_ORDER';
+const CHAT_TAB_KEYS_ = ['chat', 'dir'];
+
+function cleanChatTabs_(order) {
+  if (!Array.isArray(order) || order.length !== CHAT_TAB_KEYS_.length) return null;
+  var ok = CHAT_TAB_KEYS_.every(function(k) { return order.indexOf(k) !== -1; });
+  return ok ? order.slice() : null;
+}
+
+function readChatTabs_() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(CHAT_TABS_PROP_);
+    return (raw && cleanChatTabs_(JSON.parse(raw))) || CHAT_TAB_KEYS_.slice();
+  } catch (e) {
+    return CHAT_TAB_KEYS_.slice();
+  }
+}
+
+function saveChatTabs(data) {
+  if (!data || !cnTokenValid_(data.token)) return { ok: false, error: 'LOGIN_REQUIRED' };
+  var order = cleanChatTabs_(data.order);
+  if (!order) return { ok: false, error: 'Invalid tab order' };
+  PropertiesService.getScriptProperties().setProperty(CHAT_TABS_PROP_, JSON.stringify(order));
+  return { ok: true, order: order };
 }
 
 // ----- Chat panel directory: contacts with a photo and a link, managed by a superuser -----
