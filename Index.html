@@ -236,6 +236,8 @@
     .dir-none{ color:#b91c1c; font-weight:700; }
     .dir-row button{ flex:0 0 auto; border:1px solid #0e7490; background:#fff; color:#0e7490; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
     .dir-row button.dir-del{ border-color:#fca5a5; color:#dc2626; }
+    .admin-sub{ display:none; }
+    .admin-sub.active{ display:block; }
     .admin-reset-btn{ display:block; margin:10px auto 0; background:none; border:none; color:#0e7490; font-weight:700; font-size:12.5px; cursor:pointer; text-decoration:underline; }
 
     .tab-panel{
@@ -2594,6 +2596,14 @@
         <div class="status-msg" id="adminLoginMsg"></div>
       </div>
 
+      <div class="tabs" id="adminSubTabs" style="display:none;">
+        <button type="button" class="tab-btn active" data-asub="staff" onclick="switchAdminSub_('staff')">Staff</button>
+        <button type="button" class="tab-btn" data-asub="chat" onclick="switchAdminSub_('chat')">Chat</button>
+        <button type="button" class="tab-btn" data-asub="tabs" onclick="switchAdminSub_('tabs')">Tabs</button>
+        <button type="button" class="tab-btn" data-asub="admins" onclick="switchAdminSub_('admins')">Admins</button>
+      </div>
+
+      <div class="admin-sub active" id="adminsub-staff">
       <div id="adminStaffCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Staff Directory</div>
         <div class="desc" style="padding:0 4px 8px;">Names, emails, phone numbers and addresses from the Register sheet. <a href="#" onclick="dirLoad_(); return false;">Refresh</a></div>
@@ -2612,7 +2622,9 @@
         <div class="desc" id="dirCount" style="padding:4px;"></div>
         <div id="dirList"></div>
       </div>
+      </div>
 
+      <div class="admin-sub" id="adminsub-chat">
       <div id="adminContactsCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Chat Directory</div>
         <div class="desc" style="padding:0 4px 8px;">The contacts shown under <strong>Directory</strong> in the chat box. Everyone can see them.</div>
@@ -2633,7 +2645,9 @@
         </div>
         <div class="status-msg" id="cdMsg"></div>
       </div>
+      </div>
 
+      <div class="admin-sub" id="adminsub-tabs">
       <div id="adminTabsCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Manage Tabs</div>
         <div class="desc" style="padding:0 4px 8px;">Use the arrows to move a tab, type a new name (leave blank to keep the original) or tick Hide, then Save. Changes apply to everyone when they open or reload the app. Hidden tabs still show faded to you while logged in. <a href="#" onclick="cnLogout_(); return false;">Log out</a></div>
@@ -2642,7 +2656,9 @@
         <button class="admin-reset-btn" type="button" onclick="adminTabReset_()">Restore original order and names, show all</button>
         <div class="status-msg" id="adminTabMsg"></div>
       </div>
+      </div>
 
+      <div class="admin-sub" id="adminsub-admins">
       <div id="adminUsersCard" class="form-card" style="display:none;">
         <div class="section-label" style="margin-top:0;">Admin Users</div>
         <div class="desc" style="padding:0 4px 8px;">Everyone listed here can log in as admin for attendance, payroll, census and the other admin features. Only a <strong>Superuser</strong> can open this Admin tab.</div>
@@ -2654,6 +2670,7 @@
           <button type="button" class="submit-btn" id="adminAddBtn" onclick="adminUserAdd_()">Add admin</button>
         </div>
         <div class="status-msg" id="adminUsersMsg"></div>
+      </div>
       </div>
 
       <div id="adminNoticeCard" class="form-card" style="display:none;">
@@ -6345,6 +6362,7 @@ function roomsSaveAllFacilityFlags_(){
       if(!cnIsSuper_()) return;
       if(window.innerWidth < 1200) chatShow_(false);
       switchTab('admin');
+      switchAdminSub_('chat');
       cdReset_();
       setTimeout(function(){
         document.getElementById('cdFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -9825,6 +9843,7 @@ function roomsSaveAllFacilityFlags_(){
       card.style.display = admin ? 'none' : 'block';
       document.getElementById('adminTabsCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminUsersCard').style.display = sup ? 'block' : 'none';
+      document.getElementById('adminSubTabs').style.display = sup ? 'flex' : 'none';
       document.getElementById('adminStaffCard').style.display = sup ? 'block' : 'none';
       document.getElementById('adminContactsCard').style.display = sup ? 'block' : 'none';
       if(sup) cdRender_();
@@ -10068,6 +10087,12 @@ function roomsSaveAllFacilityFlags_(){
           if(cnHasToken_() && !tabEditDirty) adminTabRender_();
         }
       }).catch(function(){});
+    }
+
+    // what a superuser can edit is grouped: staff, chat, tabs, admins
+    function switchAdminSub_(sub){
+      document.querySelectorAll('#adminSubTabs .tab-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-asub') === sub); });
+      document.querySelectorAll('.admin-sub').forEach(function(p){ p.classList.toggle('active', p.id === 'adminsub-' + sub); });
     }
 
     function adminTabOpen_(){
