@@ -3423,6 +3423,7 @@
     var registerRow = null;
 
     function switchTab(tab){
+      if(tab === 'admin' && !cnHasToken_()) tab = 'rooms';
       document.querySelectorAll('#mainTabs .tab-btn').forEach(function(btn){
         btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
       });
@@ -9816,6 +9817,8 @@ function roomsSaveAllFacilityFlags_(){
       var activeGone = false;
       var bar = document.getElementById('mainTabs');
       var adminBtn = bar.querySelector('[data-tab="admin"]');
+      adminBtn.classList.toggle('tab-off', !admin);
+      if(!admin && adminBtn.classList.contains('active')) activeGone = true;
       tabButtons_().forEach(function(btn){
         bar.insertBefore(btn, adminBtn);
         var s = tabSettings[btn.getAttribute('data-tab')] || {};
